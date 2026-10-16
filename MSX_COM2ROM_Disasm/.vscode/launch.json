@@ -51,5 +51,13 @@
             "console": "integratedTerminal",
             "args": "--help"
         },
+        {
+            "name": "Python デバッガー: MSX_DisAsm HYDLIDE3 MSX1",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "msx_disasm.py",
+            "console": "integratedTerminal",
+            "args": ["W:\\1CHIPmsx_files\\1CHIP MSX\\SD\\ROMS\\_MYROM\\HYD3MSX1.ROM","-m ASCII8"]
+        },
     ]
 }

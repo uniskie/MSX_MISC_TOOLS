@@ -144,55 +144,84 @@ MSX_HOOK_ADDRS = {
     0xFD9F: "H_TIMI", 0xFDA0: "H_TIMI", 0xFDA1: "H_TIMI", # タイマー割り込みフック (毎フレーム実行)
 }
 
+# =====================================================================
+# スロット・ページおよびデバイス種別定数定義
+# =====================================================================
+# MSX の 16KB ページ番号定義 (0～3)
+PAGE_0 = 0  # 0000H～3FFFH (通常: メインBIOS ROM)
+PAGE_1 = 1  # 4000H～7FFFH (通常: カートリッジROM / メガロム 窓0, 窓1)
+PAGE_2 = 2  # 8000H～BFFFH (通常: カートリッジROM / メガロム 窓2, 窓3、またはRAMスロット)
+PAGE_3 = 3  # C000H～FFFFH (通常: メインRAM / システムワークエリア)
+
+# 各ページにマッピングされるデバイス種別
+DEV_BIOS  = "BIOS"     # メインBIOS ROM (0000H～3FFFH: スロット0 Page 0)
+DEV_BASIC = "BASIC"    # BASICインタープリタ ROM (4000H～7FFFH: スロット0 Page 1)
+DEV_ROM   = "ROM"      # カートリッジROM / メガロム (読み出し専用 / マッパー書き込み)
+DEV_RAM   = "RAM"      # メインRAM / 拡張RAM (読み書き可能ワークエリア)
+DEV_SRAM  = "SRAM"     # カートリッジ内バックアップRAM (読み書き可能セーブデータ)
+DEV_NONE  = "NONE"     # 未接続 / オープンバス
+
+# MSX 標準スロット番号定義
+SLOT_MAIN_ROM = 0      # スロット0: MAIN ROM (Page 0: BIOS, Page 1: BASIC)
+SLOT_CART     = 1      # スロット1: カートリッジスロット (標準カートリッジ挿入先)
+SLOT_MAIN_RAM = 3      # スロット3: メインRAM (MSX2標準構成: 全ページRAM配置可能)
+
+# システムコール引数のメモリアクセス種別定義
+ACCESS_READ  = 1  # 読み出し参照 (静的データ: DATA属性を維持)
+ACCESS_WRITE = 2  # 書き込み参照 (動的バッファ・ワーク変数: WORK属性としてマーク)
+ACCESS_RW    = 3  # 読み書き両用 (動的バッファ: WORK属性としてマーク)
+
 # 引数としてメモリアドレスを取る主要な MSX BIOS / 拡張ルーチン一覧
-# レジスタ追跡時、ここに登録されたルーチン呼び出し直前のレジスタ値をデータ参照としてマークする
+# 書式: ルーチンアドレス: [(ポインタレジスタ名, アクセス種別, バイト長または長さ指定レジスタ名), ...]
+# レジスタ追跡時、呼び出し直前のレジスタ値を解析し、アクセス種別に応じて DATA / WORK 属性を確定する
 BIOS_MEM_ARGS = {
-    0x005C: ["HL"],  # LDIRVM (HL = 転送元メインRAMアドレス, DE = 転送先VRAMアドレス, BC = バイト長)
-    0x0059: ["DE"],  # LDIRMV (HL = 転送元VRAMアドレス, DE = 転送先メインRAMアドレス, BC = バイト長)
-    0x005F: ["HL"],  # WRTTVV (HL = 転送元文字列アドレス, BC = 長さ)
-    0x00E1: ["HL"],  # TAPIN  (HL = カセットテープ読込バッファアドレス)
-    0x00ED: ["HL"],  # TAPOUT (HL = カセットテープ書込バッファアドレス)
-    0x0144: ["HL"],  # PHYDIO (非公開BIOSエントリ: ディスクセクタ読み書きバッファアドレス)
-    0xFFA7: ["HL"],  # H_PHYD (PHYDIO フックルーチン)
-    0x4010: ["HL"],  # DISK-ROM PHYDIO ルーチン
-    0x014D: ["HL"],  # SETPLT (HL = パレットデータ配列アドレス)
-    0x0150: ["HL"],  # GETPLT (HL = パレットデータ格納バッファアドレス)
-    0x0186: ["HL"],  # NVBGET (HL = バックアップRAM読込格納バッファアドレス)
-    0x0189: ["HL"],  # NVBSET (HL = バックアップRAM書込データ元アドレス)
-    0x008D: ["HL"],  # GRPPRT (HL = グラフィック描画用文字列バッファアドレス)
+    0x005C: [("HL", ACCESS_READ, "BC")],   # LDIRVM (HL = 転送元メインRAMアドレス, DE = 転送先VRAMアドレス, BC = バイト長)
+    0x0059: [("DE", ACCESS_WRITE, "BC")],  # LDIRMV (HL = 転送元VRAMアドレス, DE = 転送先メインRAMアドレス, BC = バイト長)
+    0x005F: [("HL", ACCESS_READ, "BC")],   # WRTTVV (HL = 転送元文字列アドレス, BC = 長さ)
+    0x00E1: [("HL", ACCESS_WRITE, 0)],     # TAPIN  (HL = カセットテープ読込バッファアドレス)
+    0x00ED: [("HL", ACCESS_READ, 0)],      # TAPOUT (HL = カセットテープ書込バッファアドレス)
+    0x0144: [("HL", ACCESS_RW, 0)],        # PHYDIO (非公開BIOSエントリ: ディスクセクタ読み書きバッファアドレス)
+    0xFFA7: [("HL", ACCESS_RW, 0)],        # H_PHYD (PHYDIO フックルーチン)
+    0x4010: [("HL", ACCESS_RW, 0)],        # DISK-ROM PHYDIO ルーチン
+    0x014D: [("HL", ACCESS_READ, 32)],     # SETPLT (HL = パレットデータ配列アドレス: 16色*2バイト=32バイト)
+    0x0150: [("HL", ACCESS_WRITE, 32)],    # GETPLT (HL = パレットデータ格納バッファアドレス: 16色*2バイト=32バイト)
+    0x0186: [("HL", ACCESS_WRITE, 0)],     # NVBGET (HL = バックアップRAM読込格納バッファアドレス)
+    0x0189: [("HL", ACCESS_READ, 0)],      # NVBSET (HL = バックアップRAM書込データ元アドレス)
+    0x008D: [("HL", ACCESS_READ, 0)],      # GRPPRT (HL = グラフィック描画用文字列バッファアドレス)
 }
 
 # BDOSコールエントリ (MSX-DOS 0005H および Disk BASIC 0F37DH)
 BDOS_ENTRY_ADDRS = {0x0005, 0xF37D}
 
 # BDOSファンクション別の引数レジスタ定義
-# Cレジスタに設定されたファンクションコードに応じて、ポインタ引数を保持するレジスタを特定する
+# 書式: ファンクションコード: [(引数レジスタ名, アクセス種別, バイト長または長さ指定レジスタ名), ...]
+# Cレジスタに設定されたファンクションコードに応じて、ポインタ引数を保持するレジスタとアクセス種別を特定する
 BDOS_ARG_REGS = {
-    0x09: ["DE"], # _STROUT: 文字列出力 (DE = '$'終端文字列アドレス)
-    0x0A: ["DE"], # _BUFIN : 1行入力 (DE = 入力バッファアドレス)
-    0x0F: ["DE"], # _FOPEN : ファイルオープン (DE = FCBアドレス)
-    0x10: ["DE"], # _FCLOSE: ファイルクローズ (DE = FCBアドレス)
-    0x11: ["DE"], # _SFIRST: 最初のエントリ検索 (DE = FCBアドレス)
-    0x12: ["DE"], # _SNEXT : 次のエントリ検索 (DE = FCBアドレス)
-    0x13: ["DE"], # _FDEL  : ファイル削除 (DE = FCBアドレス)
-    0x14: ["DE"], # _RDSEQ : シーケンシャル読み出し (DE = FCBアドレス)
-    0x15: ["DE"], # _WRSEQ : シーケンシャル書き込み (DE = FCBアドレス)
-    0x16: ["DE"], # _FMAKE : ファイル作成 (DE = FCBアドレス)
-    0x17: ["DE"], # _FREN  : ファイル名変更 (DE = FCBアドレス)
-    0x1A: ["DE"], # _SETDTA: DTAアドレス設定 (DE = 転送バッファアドレス)
-    0x21: ["DE"], # _RDRND : ランダムレコード読み出し (DE = FCBアドレス)
-    0x22: ["DE"], # _WRRND : ランダムレコード書き込み (DE = FCBアドレス)
-    0x23: ["DE"], # _FSIZE : ファイルサイズ取得 (DE = FCBアドレス)
-    0x24: ["DE"], # _SETRND: ランダムレコード番号設定 (DE = FCBアドレス)
-    0x27: ["DE"], # _WRBLK : ランダムブロック書き込み (DE = FCBアドレス)
-    0x28: ["DE"], # _RDBLK : ランダムブロック読み出し (DE = FCBアドレス)
-    0x43: ["DE"], # _EXPLAIN: エラー解説文字列取得 (DE = 出力バッファアドレス)
-    0x48: ["DE"], # _ALLOC : メモリ確保
-    0x49: ["DE"], # _FREE  : メモリ解放
-    0x6B: ["DE"], # _GENV  : 環境変数取得 (MSX-DOS2)
-    0x6C: ["DE"], # _SENV  : 環境変数設定 (MSX-DOS2)
-    0x4B: ["HL", "DE"],  # _GENV (HL = 変数名文字列アドレス, DE = 値格納バッファアドレス)
-    0x4C: ["HL", "DE"],  # _SENV (HL = 変数名文字列アドレス, DE = 設定値文字列アドレス)
+    0x09: [("DE", ACCESS_READ, 0)],         # _STROUT: 文字列出力 (DE = '$'終端文字列アドレス)
+    0x0A: [("DE", ACCESS_WRITE, 0)],        # _BUFIN : 1行入力 (DE = 入力バッファアドレス)
+    0x0F: [("DE", ACCESS_RW, 37)],          # _FOPEN : ファイルオープン (DE = FCBアドレス: 37バイト)
+    0x10: [("DE", ACCESS_RW, 37)],          # _FCLOSE: ファイルクローズ (DE = FCBアドレス: 37バイト)
+    0x11: [("DE", ACCESS_RW, 37)],          # _SFIRST: 最初のエントリ検索 (DE = FCBアドレス: 37バイト)
+    0x12: [("DE", ACCESS_RW, 37)],          # _SNEXT : 次のエントリ検索 (DE = FCBアドレス: 37バイト)
+    0x13: [("DE", ACCESS_READ, 37)],        # _FDEL  : ファイル削除 (DE = FCBアドレス: 37バイト)
+    0x14: [("DE", ACCESS_RW, 37)],          # _RDSEQ : シーケンシャル読み出し (DE = FCBアドレス: 37バイト)
+    0x15: [("DE", ACCESS_RW, 37)],          # _WRSEQ : シーケンシャル書き込み (DE = FCBアドレス: 37バイト)
+    0x16: [("DE", ACCESS_RW, 37)],          # _FMAKE : ファイル作成 (DE = FCBアドレス: 37バイト)
+    0x17: [("DE", ACCESS_RW, 37)],          # _FREN  : ファイル名変更 (DE = FCBアドレス: 37バイト)
+    0x1A: [("DE", ACCESS_RW, 0)],           # _SETDTA: DTAアドレス設定 (DE = 転送バッファアドレス)
+    0x21: [("DE", ACCESS_RW, 37)],          # _RDRND : ランダムレコード読み出し (DE = FCBアドレス: 37バイト)
+    0x22: [("DE", ACCESS_RW, 37)],          # _WRRND : ランダムレコード書き込み (DE = FCBアドレス: 37バイト)
+    0x23: [("DE", ACCESS_RW, 37)],          # _FSIZE : ファイルサイズ取得 (DE = FCBアドレス: 37バイト)
+    0x24: [("DE", ACCESS_RW, 37)],          # _SETRND: ランダムレコード番号設定 (DE = FCBアドレス: 37バイト)
+    0x27: [("DE", ACCESS_RW, 37)],          # _WRBLK : ランダムブロック書き込み (DE = FCBアドレス: 37バイト)
+    0x28: [("DE", ACCESS_RW, 37)],          # _RDBLK : ランダムブロック読み出し (DE = FCBアドレス: 37バイト)
+    0x43: [("DE", ACCESS_WRITE, 64)],       # _EXPLAIN: エラー解説文字列取得 (DE = 出力バッファアドレス: 64バイト)
+    0x48: [("DE", ACCESS_RW, 0)],           # _ALLOC : メモリ確保
+    0x49: [("DE", ACCESS_RW, 0)],           # _FREE  : メモリ解放
+    0x6B: [("DE", ACCESS_WRITE, 0)],        # _GENV  : 環境変数取得 (MSX-DOS2)
+    0x6C: [("DE", ACCESS_READ, 0)],         # _SENV  : 環境変数設定 (MSX-DOS2)
+    0x4B: [("HL", ACCESS_READ, 0), ("DE", ACCESS_WRITE, "B")],  # _GENV (HL = 変数名文字列アドレス, DE = 値格納バッファアドレス, B = バッファ長)
+    0x4C: [("HL", ACCESS_READ, 0), ("DE", ACCESS_READ, 0)],    # _SENV (HL = 変数名文字列アドレス, DE = 設定値文字列アドレス)
 }
 
 
@@ -230,68 +259,375 @@ class DisasmLogger:
 
 
 # =====================================================================
-# メモリイメージクラス
+# メモリイメージクラス (スロット・ROM/RAM完全分離版)
 # =====================================================================
 class BinaryImage:
-    """逆アセンブル対象バイナリのメモリイメージおよび各バイトの属性を管理するクラス。
+    """MSX のスロット空間およびメガロムのメモリ・属性を統合管理するクラス。
 
-    各メモリアドレスに対して以下の属性を排他および重複を許容して管理する:
-      - CODE : 実行パスの解析により確定した命令バイト
-      - DATA : 静的データ（初期状態は全領域が DATA）
-      - WORK : プログラム実行中に書き込みが行われる変数・バッファ領域
-      - MERGE: WORK の直後に隣接し、無参照のまま埋め込まれたパディングデータ
+    【アーキテクチャの刷新点】
+    1. 物理ROMとRAM空間の完全分離:
+       - 物理ROMには CODE および DATA のみが記録され、WORK属性が混入することを防止。
+       - 64KBメインRAM空間 (ram_bytes) および RAM属性配列 (ram_attributes) を新設し、
+         C000H～FFFFH や Page 2 のRAM切り替え領域に対する書き込み・ワーク変数を独立追跡。
+    2. 仮想スロット機構の導入:
+       - 16KB単位の Page 0～3 それぞれにマッピングされているデバイス種別
+         (DEV_BIOS, DEV_ROM, DEV_RAM, DEV_SRAM) を slot_state として管理。
+       - メガロムゲームが Page 2 (8000H～BFFFH) をRAMスロットに切り替えた場合も、
+         ROM物理データへの誤書き込みを防止し、正しくRAMワークとして追跡。
+    3. RAM展開コード (LDIR等) への対応:
+       - ROMからRAMへのブロック転送時にRAMバッファへ内容が書き込まれ、
+         RAM上で実行されるコード (RAM_CODE) の逆アセンブル・追跡を可能にする。
     """
 
-    def __init__(self, raw_bytes, base_addr, logger):
+    def __init__(self, raw_bytes, base_addr, logger, mapper=None, is_com_format=False):
         """バイナリイメージを初期化する。
 
         引数:
             raw_bytes (bytes or bytearray): バイナリデータ本体
             base_addr (int): メモリへの配置開始アドレス (例: 0x4000)
             logger (DisasmLogger): ログ出力用インスタンス
+            mapper (MegaRomMapper, optional): メガロムマッパーインスタンス
+            is_com_format (bool): MSX-DOS COM形式バイナリか否か
         """
         self.raw_bytes = bytearray(raw_bytes)
-        self.base_addr = base_addr
-        # 終端アドレスは内部処理上、Exclusive (末尾アドレス + 1) として一元管理する
-        self.end_addr = base_addr + len(raw_bytes)
         self.logger = logger
-        # 全バイトを初期属性 'DATA' としてマーク
-        self.attributes = [set(["DATA"]) for _ in range(len(raw_bytes))]
+        self.mapper = mapper
+        self.is_megarom = (mapper is not None)
+        self.is_com_format = is_com_format
+
+        # 64KB メインRAM空間 (動的ワーク変数、スタック、RAM展開コード用)
+        self.ram_bytes = bytearray(0x10000)
+        # RAM属性配列: 64KB各アドレスの属性集合 (例: {"WORK"}, {"RAM_CODE"})
+        self.ram_attributes = [set() for _ in range(0x10000)]
+
+        # -------------------------------------------------------------
+        # MSX システムワークエリアのスロット情報初期化 (BIOSブート準拠)
+        # -------------------------------------------------------------
+        # RAMAD0～RAMAD3 (F341H～F344H): 各ページ(0～3)のRAMが存在するスロットID (スロット3)
+        self.ram_bytes[0xF341] = SLOT_MAIN_RAM
+        self.ram_bytes[0xF342] = SLOT_MAIN_RAM
+        self.ram_bytes[0xF343] = SLOT_MAIN_RAM
+        self.ram_bytes[0xF344] = SLOT_MAIN_RAM
+
+        # EXPTBL (FCC1H～FCC4H): 各基本スロット(0～3)が拡張スロットかどうかのフラグ
+        # FCC1H (スロット0): メインROM (通常 00H: 基本スロット)
+        # FCC2H (スロット1): カートリッジスロット (通常 00H: 基本スロット)
+        # FCC3H (スロット2): 拡張カートリッジスロット (通常 00H)
+        # FCC4H (スロット3): メインRAM (通常 80H: 拡張スロット、または00H)
+        self.ram_bytes[0xFCC1] = 0x00  # MNROM / EXPTBL スロット0 (メインROM: 基本スロット0)
+        self.ram_bytes[0xFCC2] = 0x00  # EXPTBL スロット1 (カートリッジ: 基本スロット1)
+        self.ram_bytes[0xFCC3] = 0x00  # EXPTBL スロット2
+        self.ram_bytes[0xFCC4] = 0x80  # EXPTBL スロット3 (MSX2メインRAM: 拡張スロットフラグセット)
+
+        # -------------------------------------------------------------
+        # 起動時スロット構成およびポートA8H初期値の決定
+        # スロットタプル形式: ((p0_slot, p1_slot, p2_slot, p3_slot), (p0_dev, p1_dev, p2_dev, p3_dev))
+        # -------------------------------------------------------------
+        if self.is_megarom:
+            # メガロム時: 4000H～BFFFH (32KB窓) 配置。初期状態は Page 1 と Page 2 にカートリッジを配置
+            self.base_addr = 0x4000
+            self.end_addr = 0xC000
+            self.current_bank_state = self.mapper.get_initial_bank_state()
+            self.rom_attributes = [set(["DATA"]) for _ in range(len(raw_bytes))]
+            self.default_slot_state = (
+                (SLOT_MAIN_ROM, SLOT_CART, SLOT_CART, SLOT_MAIN_RAM),
+                (DEV_BIOS, DEV_ROM, DEV_ROM, DEV_RAM)
+            )
+        elif self.is_com_format:
+            # MSX-DOS COM 形式: 全空間がメインRAM (スロット3)
+            self.base_addr = 0x0100
+            self.end_addr = 0x0100 + len(raw_bytes)
+            self.current_bank_state = None
+            self.rom_attributes = [set(["DATA"]) for _ in range(len(raw_bytes))]
+            self.default_slot_state = (
+                (SLOT_MAIN_RAM, SLOT_MAIN_RAM, SLOT_MAIN_RAM, SLOT_MAIN_RAM),
+                (DEV_RAM, DEV_RAM, DEV_RAM, DEV_RAM)
+            )
+            # RAM空間の 0100H 以降にバイナリを展開
+            self.ram_bytes[0x0100:0x0100 + len(raw_bytes)] = self.raw_bytes
+        else:
+            # 通常ROM / BLOAD 形式
+            self.base_addr = base_addr
+            self.end_addr = base_addr + len(raw_bytes)
+            self.current_bank_state = None
+            self.rom_attributes = [set(["DATA"]) for _ in range(len(raw_bytes))]
+
+            if base_addr >= 0xC000:
+                # Page 3 配置のRAMプログラム
+                self.default_slot_state = (
+                    (SLOT_MAIN_ROM, SLOT_MAIN_RAM, SLOT_MAIN_RAM, SLOT_MAIN_RAM),
+                    (DEV_BIOS, DEV_RAM, DEV_RAM, DEV_RAM)
+                )
+            elif base_addr >= 0x8000:
+                # 8000H 配置カートリッジ
+                self.default_slot_state = (
+                    (SLOT_MAIN_ROM, SLOT_MAIN_ROM, SLOT_CART, SLOT_MAIN_RAM),
+                    (DEV_BIOS, DEV_BASIC, DEV_ROM, DEV_RAM)
+                )
+            else:
+                # 4000H 配置 (ヘッダ検出前は 32KB または 16KB 標準として Page 1 をカートリッジROMに設定)
+                p2_dev = DEV_ROM if len(raw_bytes) > 0x4000 else DEV_RAM
+                p2_slot = SLOT_CART if len(raw_bytes) > 0x4000 else SLOT_MAIN_RAM
+                self.default_slot_state = (
+                    (SLOT_MAIN_ROM, SLOT_CART, p2_slot, SLOT_MAIN_RAM),
+                    (DEV_BIOS, DEV_ROM, p2_dev, DEV_RAM)
+                )
+
+        self.current_slot_state = self.default_slot_state
+        # 電源投入時の不変ブートスロット状態 (Pass 2 や再解析開始時にリセット用)
+        self.boot_slot_state = self.default_slot_state
+
+    def reset_to_boot_slot_state(self):
+        """スロット状態を電源投入時の初期ブート状態にリセットする。"""
+        self.default_slot_state = self.boot_slot_state
+        self.current_slot_state = self.boot_slot_state
 
     @property
     def last_addr(self):
         """バイナリの最終バイトのアドレス (Inclusive: 包含) を返す。"""
         return self.end_addr - 1
 
-    def is_valid_address(self, addr):
-        """指定アドレスが本バイナリイメージの有効範囲内にあるか判定する。"""
-        return self.base_addr <= addr < self.end_addr
+    def configure_slot_by_header(self, header_addr):
+        """検出された MSX ROM ヘッダ ('AB') の配置アドレスに基づき、初期スロット状態を再設定する。
 
-    def get_byte(self, addr):
-        """指定アドレスの1バイト (0～255) を取得する。範囲外の場合は 0 を返す。"""
-        if not self.is_valid_address(addr):
+        MSX実機BIOSのブート仕様:
+        - 8000H ヘッダ (Page 2起動: Eagle Fighter等 32KB カートリッジ):
+          BIOSは Page 2 のみをカートリッジスロット (スロット1) に切り替えて INIT を呼ぶ。
+          Page 1 はスロット0 (BASIC ROM)、Page 3 はメインRAM。初期 A8H = 0xD0 (11_01_00_00B)。
+        - 4000H ヘッダ (Page 1起動: 標準カートリッジ):
+          BIOSは Page 1 をカートリッジスロット (スロット1) に切り替えて INIT を呼ぶ。
+          32KB ROMの場合は Page 2 もカートリッジ、16KB ROMの場合は Page 2 はメインRAM。
+        """
+        if self.is_megarom or self.is_com_format:
+            return
+
+        if header_addr >= 0x8000:
+            # 8000H (Page 2) 起動: Page 2 のみがカートリッジROM、Page 1 は BASIC
+            self.default_slot_state = (
+                (SLOT_MAIN_ROM, SLOT_MAIN_ROM, SLOT_CART, SLOT_MAIN_RAM),
+                (DEV_BIOS, DEV_BASIC, DEV_ROM, DEV_RAM)
+            )
+            self.logger.log("[*] スロット構成初期化: 8000H起動モード (Page 2=カートリッジROM, Page 1=BASIC, 初期A8H=0D0H)")
+        else:
+            # 4000H (Page 1) 起動
+            if len(self.raw_bytes) > 0x4000:
+                # 32KB以上のROM: Page 1 と Page 2 の双方がカートリッジROM
+                self.default_slot_state = (
+                    (SLOT_MAIN_ROM, SLOT_CART, SLOT_CART, SLOT_MAIN_RAM),
+                    (DEV_BIOS, DEV_ROM, DEV_ROM, DEV_RAM)
+                )
+                self.logger.log("[*] スロット構成初期化: 4000H起動 32KBモード (Page 1/2=カートリッジROM, 初期A8H=0F4H)")
+            else:
+                # 16KB ROM: Page 1 のみがカートリッジROM、Page 2 はメインRAM
+                self.default_slot_state = (
+                    (SLOT_MAIN_ROM, SLOT_CART, SLOT_MAIN_RAM, SLOT_MAIN_RAM),
+                    (DEV_BIOS, DEV_ROM, DEV_RAM, DEV_RAM)
+                )
+                self.logger.log("[*] スロット構成初期化: 4000H起動 16KBモード (Page 1=カートリッジROM, Page 2=メインRAM)")
+
+        self.current_slot_state = self.default_slot_state
+        self.boot_slot_state = self.default_slot_state
+
+    @staticmethod
+    def get_page(addr):
+        """指定16ビット論理アドレスが属する MSX のページ番号 (0～3) を返す。"""
+        return (addr >> 14) & 3
+
+    def get_slot_info(self, addr, slot_state=None):
+        """指定論理アドレスの (スロット番号, デバイス種別) を返す。"""
+        st = slot_state if slot_state is not None else self.current_slot_state
+        page = self.get_page(addr)
+        # 後方互換性: 旧形式の4要素タプルの場合はデバイスのみ返す
+        if len(st) == 2 and isinstance(st[0], tuple):
+            return st[0][page], st[1][page]
+        else:
+            return 0, st[page]
+
+    def get_device(self, addr, slot_state=None):
+        """指定論理アドレスに現在マッピングされているデバイス種別を返す。"""
+        _, dev = self.get_slot_info(addr, slot_state)
+        return dev
+
+    def get_slot_number(self, addr, slot_state=None):
+        """指定論理アドレスに現在マッピングされている基本スロット番号 (0～3) を返す。"""
+        slot_num, _ = self.get_slot_info(addr, slot_state)
+        return slot_num
+
+    def get_port_a8_value(self, slot_state=None):
+        """現在の各ページのスロット番号から、ポート A8H (PPI Port A) の読み出し値を合成する。"""
+        st = slot_state if slot_state is not None else self.current_slot_state
+        if len(st) == 2 and isinstance(st[0], tuple):
+            slots = st[0]
+            return (slots[0] & 3) | ((slots[1] & 3) << 2) | ((slots[2] & 3) << 4) | ((slots[3] & 3) << 6)
+        return 0xD0  # フォールバック: 標準MSXブート値
+
+    def set_active_bank_state(self, bank_state):
+        """仮想MMUのアクティブなバンク状態を設定する。"""
+        if self.is_megarom and bank_state is not None:
+            self.current_bank_state = bank_state
+
+    def set_active_slot_state(self, slot_state):
+        """仮想スロットのアクティブなスロット状態を設定する。"""
+        if slot_state is not None:
+            self.current_slot_state = slot_state
+
+    def to_phys(self, addr, bank_state=None, slot_state=None):
+        """論理アドレスをROM物理オフセットに変換する。
+
+        現在マッピングされているデバイスが DEV_ROM である場合のみ、
+        ROM物理オフセット (0～ROM実サイズ-1) を返す。
+        RAM や BIOS/BASIC がマッピングされている場合は None を返す。
+        """
+        dev = self.get_device(addr, slot_state)
+        if dev != DEV_ROM:
+            return None
+
+        if self.is_megarom:
+            st = bank_state if bank_state is not None else self.current_bank_state
+            return self.mapper.to_phys_offset(st, addr)
+        else:
+            # 通常ROM / BLOAD: base_addr からの相対位置が物理オフセット
+            if self.base_addr <= addr < self.end_addr:
+                phys = addr - self.base_addr
+                if 0 <= phys < len(self.raw_bytes):
+                    return phys
+            return None
+
+    def is_valid_address(self, addr, bank_state=None, slot_state=None):
+        """指定論理アドレスが【逆アセンブル対象バイナリの実体内部】に存在するか判定する。
+
+        ROMカートリッジ時はROM物理データが存在するアドレスか、
+        COM/BLOAD時はファイル配置アドレス範囲内かを判定する。
+        バイナリ外のメインRAM (C000H～) やBIOS (0000H～3FFFH) は False を返す。
+        """
+        if self.is_megarom:
+            dev = self.get_device(addr, slot_state)
+            if dev != DEV_ROM:
+                return False
+            return self.to_phys(addr, bank_state, slot_state) is not None
+        else:
+            return self.base_addr <= addr < self.end_addr
+
+    def is_accessible_address(self, addr, bank_state=None, slot_state=None):
+        """指定論理アドレスが現在のコンテキストでアクセス可能 (ROM/RAM/BIOS) か判定する。"""
+        dev = self.get_device(addr, slot_state)
+        if dev == DEV_ROM:
+            return self.to_phys(addr, bank_state, slot_state) is not None
+        elif dev in [DEV_RAM, DEV_SRAM]:
+            return 0 <= addr <= 0xFFFF
+        elif dev == DEV_BIOS:
+            return addr < 0x4000
+        return False
+
+    def is_rom_address(self, addr, bank_state=None, slot_state=None):
+        """指定論理アドレスが現在のコンテキストで物理ROMを指しているか判定する。"""
+        return self.to_phys(addr, bank_state, slot_state) is not None
+
+    def get_byte(self, addr, bank_state=None, slot_state=None):
+        """指定論理アドレスから1バイトを取得する。スロット種別に応じてROMまたはRAMからフェッチする。"""
+        dev = self.get_device(addr, slot_state)
+        if dev == DEV_ROM:
+            phys = self.to_phys(addr, bank_state, slot_state)
+            if phys is not None and phys < len(self.raw_bytes):
+                return self.raw_bytes[phys]
+            return 0xFF
+        elif dev in [DEV_RAM, DEV_SRAM]:
+            return self.ram_bytes[addr & 0xFFFF]
+        elif dev == DEV_BIOS:
+            # BIOS領域 (外部定義不在時はデフォルトで RET 命令コード)
+            return 0xC9
+        elif dev == DEV_BASIC:
+            # BASIC ROM領域 (通常未参照)
+            return 0xFF
+        return 0xFF
+
+    def get_word(self, addr, bank_state=None, slot_state=None):
+        """指定論理アドレスからリトルエンディアン形式で2バイト (16ビット値) を取得する。"""
+        b_low = self.get_byte(addr, bank_state, slot_state)
+        b_high = self.get_byte((addr + 1) & 0xFFFF, bank_state, slot_state)
+        return b_low | (b_high << 8)
+
+    def write_byte_ram(self, addr, val):
+        """RAM空間の指定論理アドレスに1バイトを書き込む (LDIR自己展開コード追跡用)。"""
+        self.ram_bytes[addr & 0xFFFF] = val & 0xFF
+
+    def mark_attribute(self, addr, attr, bank_state=None, slot_state=None):
+        """指定論理アドレスに属性を付与する。
+
+        ROM領域には CODE / DATA のみを記録し、WORK属性の混入を厳格に遮断する。
+        WORK / BUFFER / RAM_CODE は 64KB RAM属性配列に独立して記録する。
+        """
+        dev = self.get_device(addr, slot_state)
+
+        # WORK または BUFFER 属性の記録 (RAM空間専用)
+        if attr in ["WORK", "BUFFER", "RAM_CODE"]:
+            if dev in [DEV_RAM, DEV_SRAM] or addr >= 0xC000:
+                self.ram_attributes[addr & 0xFFFF].add(attr)
+            return
+
+        # CODE または DATA 属性の記録
+        if dev == DEV_ROM:
+            phys = self.to_phys(addr, bank_state, slot_state)
+            if phys is not None and phys < len(self.rom_attributes):
+                self.rom_attributes[phys].add(attr)
+        elif dev in [DEV_RAM, DEV_SRAM]:
+            if attr == "CODE":
+                self.ram_attributes[addr & 0xFFFF].add("RAM_CODE")
+            else:
+                self.ram_attributes[addr & 0xFFFF].add(attr)
+
+    def discard_attribute(self, addr, attr, bank_state=None, slot_state=None):
+        """指定論理アドレスから属性を除去する。"""
+        dev = self.get_device(addr, slot_state)
+        if dev == DEV_ROM:
+            phys = self.to_phys(addr, bank_state, slot_state)
+            if phys is not None and phys < len(self.rom_attributes):
+                self.rom_attributes[phys].discard(attr)
+        elif dev in [DEV_RAM, DEV_SRAM] or addr >= 0xC000:
+            self.ram_attributes[addr & 0xFFFF].discard(attr)
+
+    def has_attribute(self, addr, attr, bank_state=None, slot_state=None):
+        """指定論理アドレスが特定の属性を持っているか判定する。"""
+        dev = self.get_device(addr, slot_state)
+        if dev == DEV_ROM:
+            phys = self.to_phys(addr, bank_state, slot_state)
+            if phys is None or phys >= len(self.rom_attributes):
+                return False
+            return attr in self.rom_attributes[phys]
+        elif dev in [DEV_RAM, DEV_SRAM] or addr >= 0xC000:
+            if attr == "CODE":
+                return "RAM_CODE" in self.ram_attributes[addr & 0xFFFF]
+            return attr in self.ram_attributes[addr & 0xFFFF]
+        return False
+
+    # --- 物理ROM直接アクセス用 API (全ROMスキャン・出力・レポート用) ---
+    def is_valid_phys(self, phys_addr):
+        """物理オフセットがROM実サイズ内にあるか判定する。"""
+        return 0 <= phys_addr < len(self.raw_bytes)
+
+    def get_byte_phys(self, phys_addr):
+        """物理オフセットから直接1バイトを取得する。"""
+        if not self.is_valid_phys(phys_addr):
             return 0
-        return self.raw_bytes[addr - self.base_addr]
+        return self.raw_bytes[phys_addr]
 
-    def get_word(self, addr):
-        """指定アドレスからリトルエンディアン形式で2バイト (16ビット値) を取得する。"""
-        return self.get_byte(addr) | (self.get_byte(addr + 1) << 8)
+    def mark_attribute_phys(self, phys_addr, attr):
+        """物理ROMオフセットに直接属性を付与する (CODE / DATA / MERGE)。"""
+        if self.is_valid_phys(phys_addr):
+            # 物理ROMには絶対に WORK 属性を付与しない
+            if attr != "WORK":
+                self.rom_attributes[phys_addr].add(attr)
 
-    def mark_attribute(self, addr, attr):
-        """指定アドレスに属性 (CODE, DATA, WORK, MERGE) を付与する。"""
-        if self.is_valid_address(addr):
-            self.attributes[addr - self.base_addr].add(attr)
+    def discard_attribute_phys(self, phys_addr, attr):
+        """物理ROMオフセットから属性を直接除去する。"""
+        if self.is_valid_phys(phys_addr):
+            self.rom_attributes[phys_addr].discard(attr)
 
-    def discard_attribute(self, addr, attr):
-        """指定アドレスから属性を除去する。"""
-        if self.is_valid_address(addr):
-            self.attributes[addr - self.base_addr].discard(attr)
-
-    def has_attribute(self, addr, attr):
-        """指定アドレスが特定の属性を持っているか判定する。"""
-        if not self.is_valid_address(addr):
+    def has_attribute_phys(self, phys_addr, attr):
+        """物理ROMオフセットが特定の属性を持っているか直接判定する。"""
+        if not self.is_valid_phys(phys_addr):
             return False
-        return attr in self.attributes[addr - self.base_addr]
+        return attr in self.rom_attributes[phys_addr]
 
 
 # =====================================================================
@@ -725,6 +1061,7 @@ class Z80InstructionDecoder:
             return 2, [], f"out ({format_asm_hex(n, 2)}), a", False, None, 0, None
         if b0 == 0xDB:  # in a, (n): ポート n から A に入力
             n = self.mem.get_byte(pc + 1)
+            # ポート A8H (PPI Port A: 基本スロット選択レジスタ) の読み込みを識別
             return 2, [], f"in a, ({format_asm_hex(n, 2)})", False, None, 0, None
 
         # メモリ直接代入: ld (hl), n (2バイト)
@@ -809,7 +1146,12 @@ class Z80InstructionDecoder:
 # アドレスおよびシンボル管理クラス
 # =====================================================================
 class AddressRegistry:
-    """ラベル、シンボル名、変数サイズ、命令開始位置オフセットを集中管理するクラス。"""
+    """ラベル、シンボル名、変数サイズ、命令開始位置オフセットを集中管理するクラス。
+
+    マルチバンク対応 (メガロム):
+    ROM内のアドレスは物理ROMオフセットをキーとして管理し、異なるバンク間でのラベル衝突を防止する。
+    ROM外のアドレス (RAMワークエリア、BIOSコール等) は論理アドレスでグローバル管理する。
+    """
 
     def __init__(self, mem: BinaryImage, logger: DisasmLogger):
         """レジストリを初期化する。
@@ -820,56 +1162,161 @@ class AddressRegistry:
         """
         self.mem = mem
         self.logger = logger
+
+        # グローバル / ROM外アドレス用マップ (addr -> ラベル名)
         self.labels = {}                    # addr -> ラベル名
         self.var_sizes = {}                 # addr -> アクセスバイト幅 (1 または 2)
         self.byte_to_instruction_start = {} # 各バイトアドレス -> そのバイトが属する命令の先頭アドレス
         self.uncalled_entries = set()       # ギャップ走査で発見された未参照エントリのアドレス集合
+
+        # メガロム用物理オフセットマップ (phys_addr -> ラベル名)
+        self.phys_labels = {}               # phys_addr -> ラベル名 (例: B01_8000H)
+        self.phys_var_sizes = {}            # phys_addr -> アクセスバイト幅
+        self.phys_to_instruction_start = {} # 各物理バイトオフセット -> 命令先頭物理オフセット
+        self.phys_uncalled_entries = set()  # 未参照物理コードブロックの先頭オフセット集合
 
     def populate_instruction_map(self):
         """CODE属性が付与された全バイトについて、所属する命令の先頭アドレスへの逆引きマップを構築する。
 
         自己書き換えコード(SMC)で命令内の即値バイトが書き換えられる場合や、
         テーブル参照等で命令途中のアドレスが参照された場合に「LABEL + offset」表記を生成するために使用する。
+        メガロム時は物理ROMの全バンクを走査して物理オフセットマップを構築する。
         """
         self.byte_to_instruction_start.clear()
-        pc = self.mem.base_addr
-        decoder = Z80InstructionDecoder(self.mem)
-        while pc < self.mem.end_addr:
-            if self.mem.has_attribute(pc, "CODE"):
-                length, _, _, _, _, _, _ = decoder.decode(pc)
-                for i in range(length):
-                    addr = pc + i
-                    if self.mem.is_valid_address(addr):
-                        self.byte_to_instruction_start[addr] = pc
-                pc += length
-            else:
-                pc += 1
+        self.phys_to_instruction_start.clear()
 
-    def register_address(self, addr, size=0, is_code=False, is_work=False):
+        if self.mem.is_megarom:
+            # メガロム時: 物理ROMの全バンクを走査してマップを構築
+            decoder = Z80InstructionDecoder(self.mem)
+            bank_size = self.mem.mapper.BANK_SIZE
+            num_banks = self.mem.mapper.num_banks
+
+            # 各バンクごとに仮想MMUを構成してデコード走査
+            for bank_idx in range(num_banks):
+                # バンク0は4000H、それ以外のバンクは標準的に8000Hにマップして走査
+                window_base = 0x4000 if bank_idx == 0 else 0x8000
+                test_state = list(self.mem.mapper.get_initial_bank_state())
+                w_idx = 0 if window_base == 0x4000 else (2 if len(test_state) >= 4 else 1)
+                test_state[w_idx] = bank_idx
+                self.mem.set_active_bank_state(tuple(test_state))
+
+                bank_phys_start = bank_idx * bank_size
+                offset = 0
+                while offset < bank_size:
+                    cur_phys = bank_phys_start + offset
+                    cur_pc = window_base + offset
+                    if self.mem.has_attribute_phys(cur_phys, "CODE"):
+                        length, _, _, _, _, _, _ = decoder.decode(cur_pc)
+                        for i in range(length):
+                            p = cur_phys + i
+                            if self.mem.is_valid_phys(p):
+                                self.phys_to_instruction_start[p] = cur_phys
+                        offset += max(1, length)
+                    else:
+                        offset += 1
+        else:
+            # 通常ROM / COM / BLOAD 時: フラットな16ビット空間を走査
+            pc = self.mem.base_addr
+            decoder = Z80InstructionDecoder(self.mem)
+            while pc < self.mem.end_addr:
+                if self.mem.has_attribute(pc, "CODE"):
+                    length, _, _, _, _, _, _ = decoder.decode(pc)
+                    for i in range(length):
+                        addr = pc + i
+                        if self.mem.is_valid_address(addr):
+                            self.byte_to_instruction_start[addr] = pc
+                    pc += length
+                else:
+                    pc += 1
+
+    def register_address(self, addr, size=0, is_code=False, is_work=False, bank_state=None, phys_addr=None):
         """指定アドレスをラベルレジストリに登録し、属性に応じたプレフィックスを割り当てる。
+
+        メガロムの場合、addr がROM内のアドレスであれば物理ROMオフセットを算出し、
+        バンク番号を冠した一意なラベル名 (例: B01_8000H, DATA_B02_8050H) を生成・登録する。
 
         引数:
             addr (int): 登録するメモリアドレス
             size (int): 参照時のデータ幅 (1: byte, 2: word)
-            is_code (bool): コードエントリ (CODE_xxxxH) として登録するか
-            is_work (bool): ワーク変数 (WORK_xxxxH) として登録するか
+            is_code (bool): コードエントリとして登録するか
+            is_work (bool): ワーク変数として登録するか
+            bank_state (tuple, optional): 現在のバンク状態 (論理アドレスから物理オフセット解決用)
+            phys_addr (int, optional): 物理ROMオフセットが判明している場合の直接指定
         """
+        # メガロム時の物理オフセット解決
+        resolved_phys = None
+        if self.mem.is_megarom:
+            if phys_addr is not None:
+                resolved_phys = phys_addr
+            else:
+                resolved_phys = self.mem.to_phys(addr, bank_state)
+
+        # -------------------------------------------------------------
+        # メガロムかつ ROM 領域内の場合: 物理オフセットをキーとして登録
+        # -------------------------------------------------------------
+        if self.mem.is_megarom and resolved_phys is not None and self.mem.is_valid_phys(resolved_phys):
+            if size > 0:
+                cur_sz = self.phys_var_sizes.get(resolved_phys, 0)
+                if size > cur_sz:
+                    self.phys_var_sizes[resolved_phys] = size
+
+            if resolved_phys in self.phys_labels:
+                return
+
+            # 外部シンボル定義モジュールからの名称解決 (該当アドレスに公式シンボルがあれば優先)
+            sym_name = get_symbol_name(addr)
+            if sym_name:
+                self.phys_labels[resolved_phys] = sym_name
+                return
+
+            # バンク番号の算出 (物理オフセット // バンクサイズ)
+            bank_num = resolved_phys // self.mem.mapper.BANK_SIZE
+
+            # 属性に応じた一意なラベル名の決定
+            if is_code or self.mem.has_attribute_phys(resolved_phys, "CODE"):
+                lbl_name = f"B{bank_num:02X}_{addr:04X}H"
+            elif is_work or self.mem.has_attribute_phys(resolved_phys, "WORK"):
+                lbl_name = f"WORK_B{bank_num:02X}_{addr:04X}H"
+            else:
+                lbl_name = f"DATA_B{bank_num:02X}_{addr:04X}H"
+
+            self.phys_labels[resolved_phys] = lbl_name
+            return
+
+        # -------------------------------------------------------------
+        # 通常ROM / COM / BLOAD、またはメガロムの ROM 外アドレス (RAM / BIOS)
+        # -------------------------------------------------------------
         if size > 0:
             cur_sz = self.var_sizes.get(addr, 0)
             if size > cur_sz:
                 self.var_sizes[addr] = size
 
+        # 既に登録済みのラベルが存在する場合の属性昇格 (DATA -> WORK / CODE) 判定
         if addr in self.labels:
+            current_label = self.labels[addr]
+            # DATA_ で仮登録されていたが、後から書き込み (WORK) や実行 (CODE) が判明した場合は昇格
+            if current_label.startswith("DATA_"):
+                if is_code or self.mem.has_attribute(addr, "CODE"):
+                    self.labels[addr] = f"CODE_{addr:04X}H"
+                elif is_work or addr >= 0xC000 or self.mem.has_attribute(addr, "WORK"):
+                    self.labels[addr] = f"WORK_{addr:04X}H"
             return
 
-        # 外部シンボル定義モジュールからの名称解決
+        # 外部シンボル定義モジュールからの名称解決 (BIOS / システムワーク / フック)
         sym_name = get_symbol_name(addr)
         if sym_name:
             self.labels[addr] = sym_name
             return
 
         # メモリ領域および属性に応じた命名規則の適用
-        if self.mem.is_valid_address(addr):
+        # 1. バイナリ外かつ C000H 以上、または Page 2 等でRAM選択中のアドレスは最優先で WORK
+        if addr >= 0xC000 or (not self.mem.is_valid_address(addr, bank_state=bank_state) and addr >= 0x8000):
+            self.labels[addr] = f"WORK_{addr:04X}H"
+        elif not self.mem.is_valid_address(addr, bank_state=bank_state):
+            # バイナリ外の前方領域 (BIOS / 拡張ROM領域等)
+            self.labels[addr] = f"EXT_{addr:04X}H"
+        else:
+            # 2. バイナリ実体内部のアドレス (自己書き換えワークや静的データ)
             if is_code or self.mem.has_attribute(addr, "CODE"):
                 self.labels[addr] = f"CODE_{addr:04X}H"
             elif is_work or self.mem.has_attribute(addr, "WORK"):
@@ -878,18 +1325,13 @@ class AddressRegistry:
                 self.labels[addr] = f"DATA_{addr:04X}H"
             else:
                 self.labels[addr] = f"DATA_{addr:04X}H"
-        elif addr >= 0xC000:
-            # バイナリ外かつ C000H 以上は MSX の一般的な RAM ワークエリア
-            self.labels[addr] = f"WORK_{addr:04X}H"
-        else:
-            # バイナリ外の前方領域 (BIOS / 拡張ROM領域等)
-            self.labels[addr] = f"EXT_{addr:04X}H"
 
-    def get_label(self, addr):
+    def get_label(self, addr, bank_state=None):
         """指定アドレスに対応するアセンブリ表記（ラベル名、オフセット加算式、または16進数値）を返す。
 
         引数:
             addr (int): 対象アドレス
+            bank_state (tuple, optional): 現在のバンク状態 (メガロム時の物理解決に使用)
 
         戻り値:
             str: ソースコードに展開する文字列表記
@@ -902,8 +1344,26 @@ class AddressRegistry:
             base_lbl = self.labels.get(0xFCC1, "EXPTBL")
             return f"{base_lbl} - 1"
 
-        # 自己書き換えコード(SMC)や複数バイト命令の内部オペランドを参照している場合、
-        # 「命令先頭ラベル + オフセット」形式で出力する (例: CODE_4020H + 1)
+        # メガロム時の物理ラベル・オフセット参照解決
+        if self.mem.is_megarom:
+            phys = self.mem.to_phys(addr, bank_state)
+            if phys is not None and self.mem.is_valid_phys(phys):
+                # 命令途中オペランド参照 (SMC等: LABEL + offset) の判定
+                if phys in self.phys_to_instruction_start:
+                    inst_phys = self.phys_to_instruction_start[phys]
+                    offset = phys - inst_phys
+                    if offset > 0:
+                        if inst_phys not in self.phys_labels:
+                            inst_addr = addr - offset
+                            self.register_address(inst_addr, is_code=True, phys_addr=inst_phys)
+                        base_lbl = self.phys_labels.get(inst_phys, f"PHYS_{inst_phys:05X}H")
+                        return f"{base_lbl} + {offset}"
+
+                # 登録済み物理ラベルが存在する場合はそれを返す
+                if phys in self.phys_labels:
+                    return self.phys_labels[phys]
+
+        # 通常ROM、またはメガロムの ROM 外参照 (SMC等: LABEL + offset)
         if addr in self.byte_to_instruction_start:
             inst_start = self.byte_to_instruction_start[addr]
             offset = addr - inst_start
@@ -913,9 +1373,22 @@ class AddressRegistry:
                 base_lbl = self.labels[inst_start]
                 return f"{base_lbl} + {offset}"
 
+        # グローバル / ROM外ラベルの参照
         if addr in self.labels:
             return self.labels[addr]
+
+        # MSX メインRAMワーク領域 (C000H～) のアドレスが参照された場合、
+        # 未登録であれば自動的に公式シンボルまたは WORK ラベルとして登録して返す
+        if addr >= 0xC000 and not self.mem.is_rom_address(addr, bank_state=bank_state):
+            self.register_address(addr, is_work=True, bank_state=bank_state)
+            if addr in self.labels:
+                return self.labels[addr]
+
         return format_asm_hex(addr)
+
+    def get_phys_label(self, phys_addr):
+        """物理ROMオフセットに対応する登録済みラベル名を返す。未登録なら None を返す。"""
+        return self.phys_labels.get(phys_addr)
 
 
 # =====================================================================
@@ -952,6 +1425,12 @@ class Z80FlowAnalyser:
         self.logged_interrupt_hooks = set()
         self.logged_jump_tables = set()
         self.logged_sys_args = set()
+        # メガロム解析時、同一PC・同一書き込みによるバンク切り替えログの重複出力を抑制する管理セット
+        # 保持形式: (実行PC, 書き込み先アドレス, 書き込み値, 遷移後のバンク状態タプル)
+        self.logged_bank_switches = set()
+        # スロット切り替えログの重複出力を抑制する管理セット
+        # 保持形式: (実行PC, 切り替え種別, 遷移後のスロット状態タプル)
+        self.logged_slot_switches = set()
 
     def analyze_flow(self, entry_points):
         """指定されたエントリポイントから実行フロー解析を実行する。
@@ -973,6 +1452,8 @@ class Z80FlowAnalyser:
         self.logger.log("=" * 70)
         self.logger.log("[*] 解析 Pass 1: 実行フローおよびレジスタ・ポインタの追跡を開始...")
         self.logger.log("=" * 70)
+        if hasattr(self.mem, "reset_to_boot_slot_state"):
+            self.mem.reset_to_boot_slot_state()
         self._trace_from_entries(entry_points)
 
         # パス 2: 間接参照ポインタの再走査シミュレーション
@@ -980,6 +1461,8 @@ class Z80FlowAnalyser:
         self.logger.log("[*] 解析 Pass 2: 間接参照ポインタの再走査シミュレーション...")
         self.logger.log("=" * 70)
         self.traced_paths.clear()
+        if hasattr(self.mem, "reset_to_boot_slot_state"):
+            self.mem.reset_to_boot_slot_state()
         self._trace_from_entries(entry_points)
 
     def _trace_from_entries(self, entries):
@@ -990,36 +1473,75 @@ class Z80FlowAnalyser:
         ポインタの発生元を逆引きしてシンボル登録を行う。
         """
         stack = []
+        # メガロム解析時はマッパー固有の初期バンク状態 (例: KONAMIなら(0,1,0,0)) を取得する
+        default_bank_state = self.mem.mapper.get_initial_bank_state() if self.mem.is_megarom else None
+        default_slot_state = self.mem.default_slot_state
+
         for e in entries:
-            if self.mem.is_valid_address(e):
-                stack.append((e, {
+            # エントリの指定形式 (アドレス単体、(PC, bank_state)、(PC, bank_state, slot_state)) を柔軟に吸収
+            if isinstance(e, tuple):
+                if len(e) == 3:
+                    entry_pc, entry_bstate, entry_sstate = e
+                else:
+                    entry_pc, entry_bstate = e
+                    entry_sstate = default_slot_state
+            else:
+                entry_pc = e
+                entry_bstate = default_bank_state
+                entry_sstate = default_slot_state
+
+            # 指定バンク・スロット状態において有効な領域にエントリが存在するか検証
+            if self.mem.is_valid_address(entry_pc, bank_state=entry_bstate, slot_state=entry_sstate):
+                stack.append((entry_pc, {
+                    "bank_state": entry_bstate, # 現在の実行経路におけるアクティブなバンク状態
+                    "slot_state": entry_sstate, # 現在の実行経路におけるアクティブなスロット状態
                     "regs": {
                         "BC": {"val": 0, "source_pc": None, "source_val": 0},
                         "DE": {"val": 0, "source_pc": None, "source_val": 0},
                         "HL": {"val": 0, "source_pc": None, "source_val": 0},
+                        "SP": {"val": 0, "source_pc": None, "source_val": 0},
                         "IX": {"val": 0, "source_pc": None, "source_val": 0},
                         "IY": {"val": 0, "source_pc": None, "source_val": 0},
                         "A":  {"val": 0, "source_pc": None, "source_val": 0},
                         "B":  {"val": 0, "source_pc": None, "source_val": 0},
                         "C":  {"val": 0, "source_pc": None, "source_val": 0},
+                        "D":  {"val": 0, "source_pc": None, "source_val": 0},
+                        "E":  {"val": 0, "source_pc": None, "source_val": 0},
+                        "H":  {"val": 0, "source_pc": None, "source_val": 0},
+                        "L":  {"val": 0, "source_pc": None, "source_val": 0},
+                        "FLAGS": {"Z": None, "CY": None},  # ゼロフラグ(Z)・キャリーフラグ(CY)
                     },
                     "mem_loads": {}, # レジスタ名 -> ロード元ワークメモリアドレス
-                    "history": []    # 【不具合修正】各実行経路に閉じた直近命令履歴 (履歴汚染を防止)
+                    "history": []    # 各実行経路に閉じた直近命令履歴
                 }))
 
         while stack:
             pc, tracker_state = stack.pop()
-            if not self.mem.is_valid_address(pc):
+            bank_state = tracker_state.get("bank_state")
+            slot_state = tracker_state.get("slot_state", default_slot_state)
+
+            # 仮想MMUおよび仮想スロットを、現在ポップした実行経路の状態に完全同期させる
+            if self.mem.is_megarom:
+                self.mem.set_active_bank_state(bank_state)
+            self.mem.set_active_slot_state(slot_state)
+
+            if not self.mem.is_valid_address(pc, bank_state=bank_state, slot_state=slot_state):
                 continue
 
-            # ループ検知: 同じPCかつ同じレジスタ起源状態で訪問済みの場合は枝刈り
+            # ループ検知および同一経路の枝刈り判定:
+            # PC、バンク、スロットに加え、条件分岐とスロット切り替えを決定づける
+            # Aレジスタの値および Zフラグの状態をキーに含め、同一状態の空回り多重実行を遮断する
+            cur_a_val = tracker_state["regs"].get("A", {}).get("val", 0)
+            cur_z_flag = tracker_state["regs"].get("FLAGS", {}).get("Z")
             state_key = (
                 pc,
+                bank_state,
+                slot_state,
+                cur_a_val,
+                cur_z_flag,
                 tracker_state["regs"]["HL"]["source_pc"],
                 tracker_state["regs"]["DE"]["source_pc"],
-                tracker_state["regs"]["BC"]["source_pc"],
-                tracker_state["regs"]["IX"]["source_pc"],
-                tracker_state["regs"]["IY"]["source_pc"]
+                tracker_state["regs"]["BC"]["source_pc"]
             )
             if state_key in self.traced_paths:
                 continue
@@ -1031,65 +1553,257 @@ class Z80FlowAnalyser:
 
             length, branch_targets, _, is_terminal, access_addr, access_sz, imm16 = self.decoder.decode(pc)
 
-            # 確定した命令バイトを CODE 属性にマーク (DATA属性から除外)
+            # 確定した命令バイトを CODE 属性としてマーク (静的 DATA 属性から除外)
+            # 現在のスロット状態を引き渡し、ROM上なら物理rom_attributes、RAM上ならram_attributesに記録
             for i in range(length):
                 cur_a = pc + i
-                self.mem.discard_attribute(cur_a, "DATA")
-                self.mem.mark_attribute(cur_a, "CODE")
+                self.mem.discard_attribute(cur_a, "DATA", bank_state=bank_state, slot_state=slot_state)
+                self.mem.mark_attribute(cur_a, "CODE", bank_state=bank_state, slot_state=slot_state)
 
-            opcode = self.mem.get_byte(pc)
+            opcode = self.mem.get_byte(pc, bank_state=bank_state, slot_state=slot_state)
 
             # ---------------------------------------------------------
-            # 16ビット即値ロード命令の追跡 (ld rp, nn)
+            # スロット切り替え・参照 I/O 命令の検出 (PPI Port A / ポート A8H)
+            # ---------------------------------------------------------
+            # 1. ポート A8H 読み込みエミュレーション: IN A, (0A8H)
+            if opcode == 0xDB:  # IN A, (n)
+                port = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
+                if port == 0xA8:
+                    val_a8 = self.mem.get_port_a8_value(slot_state=slot_state)
+                    regs["A"] = {"val": val_a8, "source_pc": pc, "source_val": val_a8}
+                    self.logger.log(
+                        f"[+] ポート A8H (PPI Port A) 読み出しをエミュレート: PC={format_asm_hex(pc)} "
+                        f"-> A={format_asm_hex(val_a8, 2)} (現在のスロット状態反映)"
+                    )
+            elif opcode == 0xED and self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state) == 0x78:
+                # IN A, (C) で Cレジスタが A8H の場合
+                if regs.get("C", {}).get("val") == 0xA8:
+                    val_a8 = self.mem.get_port_a8_value(slot_state=slot_state)
+                    regs["A"] = {"val": val_a8, "source_pc": pc, "source_val": val_a8}
+                    self.logger.log(
+                        f"[+] ポート A8H (IN A, (C)) 読み出しをエミュレート: PC={format_asm_hex(pc)} "
+                        f"-> A={format_asm_hex(val_a8, 2)}"
+                    )
+
+            # 2. ポート A8H 書き込み検出: OUT (0A8H), A
+            if opcode == 0xD3:  # OUT (n), A
+                port = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
+                if port == 0xA8:
+                    val_a = self._get_r8(regs, "A")
+                    new_sstate = self._compute_out_a8_slot_state(slot_state, val_a)
+
+                    is_normal_rom = (not self.mem.is_megarom and not self.mem.is_com_format)
+                    # カートリッジROM全体が有効化される正規パス (Page 1=ROM, Page 2=ROM)
+                    is_rom_enabled = (new_sstate[1][PAGE_1] == DEV_ROM and new_sstate[1][PAGE_2] == DEV_ROM)
+
+                    if new_sstate != slot_state:
+                        log_key = (pc, "OUT_A8", new_sstate)
+                        if log_key not in self.logged_slot_switches:
+                            self.logged_slot_switches.add(log_key)
+                            self.logger.log(
+                                f"[+] スロット切替を実行: PC={format_asm_hex(pc)} 命令=OUT (0A8H), A "
+                                f"(出力値 A={format_asm_hex(val_a, 2)}) -> 新スロット状態={new_sstate[1]}"
+                            )
+
+                        if is_normal_rom:
+                            if is_rom_enabled:
+                                # カートリッジROM全体が接続された正規スロット状態を後続探索へ引き継ぐ
+                                slot_state = new_sstate
+                                self.mem.set_active_slot_state(slot_state)
+                                self.mem.default_slot_state = new_sstate
+                            else:
+                                # 他スロット想定の分岐パス (A=00HやA=08H等) の場合、命令自体はCODEとして
+                                # 記録するが、後続ゲームコードをROM切断状態で汚染しないよう正規スロットを維持
+                                pass
+                        else:
+                            slot_state = new_sstate
+                            self.mem.set_active_slot_state(slot_state)
+            elif opcode == 0xED and self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state) == 0x79:
+                # OUT (C), A で Cレジスタが A8H の場合
+                if self._get_r8(regs, "C") == 0xA8:
+                    val_a = self._get_r8(regs, "A")
+                    new_sstate = self._compute_out_a8_slot_state(slot_state, val_a)
+                    if new_sstate != slot_state:
+                        log_key = (pc, "OUT_A8", new_sstate)
+                        if log_key not in self.logged_slot_switches:
+                            self.logged_slot_switches.add(log_key)
+                            self.logger.log(
+                                f"[+] スロット切替を実行: PC={format_asm_hex(pc)} 命令=OUT (C), A "
+                                f"(出力値 A={format_asm_hex(val_a, 2)}) -> 新スロット状態={new_sstate[1]}"
+                            )
+                        slot_state = new_sstate
+                        self.mem.set_active_slot_state(slot_state)
+                        is_normal_rom = (not self.mem.is_megarom and not self.mem.is_com_format)
+                        if is_normal_rom and new_sstate[1][PAGE_1] == DEV_ROM:
+                            self.mem.default_slot_state = new_sstate
+
+            flags = regs.setdefault("FLAGS", {"Z": None, "CY": None})
+
+            # ---------------------------------------------------------
+            # 16ビット即値ロード命令の追跡 (ld rp, nn: 01H, 11H, 21H, 31H)
             # ---------------------------------------------------------
             if imm16 is not None:
-                # 01H: ld bc, nn / 11H: ld de, nn / 21H: ld hl, nn
-                if opcode in [0x01, 0x11, 0x21]:
-                    rname = {0x01: "BC", 0x11: "DE", 0x21: "HL"}[opcode]
-                    regs[rname] = {"val": imm16, "source_pc": pc, "source_val": imm16}
+                if opcode in [0x01, 0x11, 0x21, 0x31]:
+                    rname = {0x01: "BC", 0x11: "DE", 0x21: "HL", 0x31: "SP"}[opcode]
+                    self._set_r16(regs, rname, imm16, pc)
                     mem_loads.pop(rname, None)
-                    if opcode == 0x01:
-                        # Cレジスタ (下位バイト) および Bレジスタ (上位バイト) も個別追跡
-                        regs["C"] = {"val": imm16 & 0xFF, "source_pc": pc, "source_val": imm16 & 0xFF}
-                        regs["B"] = {"val": (imm16 >> 8) & 0xFF, "source_pc": pc, "source_val": (imm16 >> 8) & 0xFF}
-                # DD 21H: ld ix, nn / FD 21H: ld iy, nn
+                    # C000H 以上の RAM ワーク領域アドレスが即値ロードされた場合はワーク変数として登録
+                    if imm16 >= 0xC000 and not self.mem.is_rom_address(imm16, bank_state=bank_state, slot_state=slot_state):
+                        self.registry.register_address(imm16, is_work=True, bank_state=bank_state)
                 elif opcode in [0xDD, 0xFD]:
-                    sub_op = self.mem.get_byte(pc + 1)
+                    sub_op = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
                     if sub_op == 0x21:
                         rname = "IX" if opcode == 0xDD else "IY"
-                        regs[rname] = {"val": imm16, "source_pc": pc, "source_val": imm16}
+                        self._set_r16(regs, rname, imm16, pc)
                         mem_loads.pop(rname, None)
+                        if imm16 >= 0xC000 and not self.mem.is_rom_address(imm16, bank_state=bank_state, slot_state=slot_state):
+                            self.registry.register_address(imm16, is_work=True, bank_state=bank_state)
 
             # ---------------------------------------------------------
             # 8ビット即値ロード命令の追跡 (ld r, n)
             # ---------------------------------------------------------
-            # 06H: ld b, n / 0EH: ld c, n / 16H: ld d, n / 1EH: ld e, n
-            # 26H: ld h, n / 2EH: ld l, n / 3EH: ld a, n
             if opcode in [0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E, 0x3E]:
                 r_map = {0x06: "B", 0x0E: "C", 0x16: "D", 0x1E: "E", 0x26: "H", 0x2E: "L", 0x3E: "A"}
-                r_name = r_map[opcode]
-                n = self.mem.get_byte(pc + 1)
-                regs[r_name] = {"val": n, "source_pc": pc, "source_val": n}
+                n = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
+                self._set_r8(regs, r_map[opcode], n, pc)
 
             # ---------------------------------------------------------
-            # ワークエリアからのメモリロード追跡 (ld rp, (nn))
+            # 8ビットレジスタ間転送命令の追跡 (ld r, r': 40H～7FH、HALT除外)
             # ---------------------------------------------------------
-            if opcode == 0x2A:          # 2AH: ld hl, (nn)
+            elif 0x40 <= opcode <= 0x7F and opcode != 0x76:
+                d_idx = (opcode >> 3) & 7
+                s_idx = opcode & 7
+                if d_idx != 6 and s_idx != 6:  # (HL) 間接参照除外
+                    d_name = REG8[d_idx].upper()
+                    s_name = REG8[s_idx].upper()
+                    self._set_r8(regs, d_name, self._get_r8(regs, s_name), regs.get(s_name, {}).get("source_pc"))
+
+            # ---------------------------------------------------------
+            # ビット操作命令 (CBプレフィックス: BIT, SET, RES)
+            # ---------------------------------------------------------
+            elif opcode == 0xCB:
+                cb_op = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
+                bit_num = (cb_op >> 3) & 7
+                r_idx = cb_op & 7
+                if r_idx != 6:  # 8ビットレジスタ対象
+                    r_name = REG8[r_idx].upper()
+                    cur_val = self._get_r8(regs, r_name)
+
+                    if 0x40 <= cb_op <= 0x7F:
+                        # BIT b, r: 指定ビットをテストして Z フラグに反映
+                        bit_val = (cur_val >> bit_num) & 1
+                        flags["Z"] = 1 if bit_val == 0 else 0
+                    elif 0x80 <= cb_op <= 0xBF:
+                        # RES b, r: 指定ビットを 0 にクリア
+                        new_val = cur_val & (~(1 << bit_num) & 0xFF)
+                        self._set_r8(regs, r_name, new_val, pc)
+                    elif 0xC0 <= cb_op <= 0xFF:
+                        # SET b, r: 指定ビットを 1 にセット
+                        new_val = cur_val | (1 << bit_num)
+                        self._set_r8(regs, r_name, new_val, pc)
+
+            # ---------------------------------------------------------
+            # 8ビット論理演算・算術演算・ローテート命令
+            # ---------------------------------------------------------
+            # XOR A (AFH): レジスタAのクリア (A=0, Z=1, CY=0)
+            elif opcode == 0xAF:
+                self._set_r8(regs, "A", 0, pc)
+                flags["Z"] = 1
+                flags["CY"] = 0
+
+            # 即値論理演算 (AND n: E6H, OR n: F6H, XOR n: EEH)
+            elif opcode in [0xE6, 0xF6, 0xEE]:
+                n = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
+                cur_a = self._get_r8(regs, "A")
+                if opcode == 0xE6:   res_a = cur_a & n
+                elif opcode == 0xF6: res_a = cur_a | n
+                else:                res_a = cur_a ^ n
+                self._set_r8(regs, "A", res_a, pc)
+                flags["Z"] = 1 if res_a == 0 else 0
+                flags["CY"] = 0
+
+            # レジスタ論理演算 (AND r, OR r, XOR r: A0H～BFH)
+            elif 0xA0 <= opcode <= 0xBF:
+                alu_op = (opcode >> 3) & 7  # 4: AND, 5: XOR, 6: OR
+                src_r = REG8[opcode & 7].upper()
+                if src_r in regs and alu_op in [4, 5, 6]:
+                    cur_a = self._get_r8(regs, "A")
+                    r_val = self._get_r8(regs, src_r)
+                    if alu_op == 4:   res_a = cur_a & r_val  # AND
+                    elif alu_op == 5: res_a = cur_a ^ r_val  # XOR
+                    elif alu_op == 6: res_a = cur_a | r_val  # OR
+                    self._set_r8(regs, "A", res_a, pc)
+                    flags["Z"] = 1 if res_a == 0 else 0
+                    flags["CY"] = 0
+
+            # 比較命令 (CP n: FEH)
+            elif opcode == 0xFE:
+                n = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
+                cur_a = self._get_r8(regs, "A")
+                flags["Z"] = 1 if cur_a == n else 0
+                flags["CY"] = 1 if cur_a < n else 0
+
+            # RRCA (0FH): Aレジスタの右循環ローテート
+            elif opcode == 0x0F:
+                cur_a = self._get_r8(regs, "A")
+                res_a = ((cur_a >> 1) | ((cur_a & 1) << 7)) & 0xFF
+                self._set_r8(regs, "A", res_a, pc)
+
+            # RLCA (07H): Aレジスタの左循環ローテート
+            elif opcode == 0x07:
+                cur_a = self._get_r8(regs, "A")
+                res_a = (((cur_a << 1) & 0xFF) | (cur_a >> 7)) & 0xFF
+                self._set_r8(regs, "A", res_a, pc)
+
+            # RRA (1FH): キャリーを含む右ローテート
+            elif opcode == 0x1F:
+                cur_a = self._get_r8(regs, "A")
+                res_a = (cur_a >> 1) & 0xFF
+                self._set_r8(regs, "A", res_a, pc)
+
+            # RLA (17H): キャリーを含む左ローテート
+            elif opcode == 0x17:
+                cur_a = self._get_r8(regs, "A")
+                res_a = (cur_a << 1) & 0xFF
+                self._set_r8(regs, "A", res_a, pc)
+
+            # 16ビットレジスタ加算 (ADD HL, rp: 09H, 19H, 29H, 39H)
+            elif opcode in [0x09, 0x19, 0x29, 0x39]:
+                rp = {0x09: "BC", 0x19: "DE", 0x29: "HL", 0x39: "SP"}[opcode]
+                sum_hl = (self._get_r16(regs, "HL") + self._get_r16(regs, rp)) & 0xFFFF
+                # テーブル参照 (BASE + OFFSET) の逆引きを可能にするため、
+                # 加算前の HL が持っていた即値ロード元 (source_pc, source_val) を保持して引き継ぐ
+                orig_src_pc = regs.get("HL", {}).get("source_pc")
+                orig_src_val = regs.get("HL", {}).get("source_val")
+                self._set_r16(regs, "HL", sum_hl, pc)
+                if orig_src_pc is not None and orig_src_val is not None:
+                    regs["HL"]["source_pc"] = orig_src_pc
+                    regs["HL"]["source_val"] = orig_src_val
+
+            # ---------------------------------------------------------
+            # ワークエリア・メモリからのロード追跡 (動的変数としてフラグを未確定化)
+            # ---------------------------------------------------------
+            if opcode == 0x3A:          # 3AH: ld a, (nn)
+                # 動的ワーク変数からのロード: A の値およびフラグを不確定値として扱う
+                regs.pop("A", None)
+                flags["Z"] = None
+                flags["CY"] = None
+            elif opcode == 0x2A:        # 2AH: ld hl, (nn)
                 mem_loads["HL"] = access_addr
             elif opcode == 0xED:
-                sub_op = self.mem.get_byte(pc + 1)
+                sub_op = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
                 if sub_op == 0x4B:      # ED 4BH: ld bc, (nn)
                     mem_loads["BC"] = access_addr
                 elif sub_op == 0x5B:    # ED 5BH: ld de, (nn)
                     mem_loads["DE"] = access_addr
             elif opcode in [0xDD, 0xFD]:
-                sub_op = self.mem.get_byte(pc + 1)
+                sub_op = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
                 if sub_op == 0x2A:      # DD/FD 2AH: ld ix/iy, (nn)
                     rname = "IX" if opcode == 0xDD else "IY"
                     mem_loads[rname] = access_addr
 
             # ---------------------------------------------------------
-            # メモリへの書き込み命令の検出 (WORK属性の決定)
+            # メモリへの書き込み命令の検出 (WORK属性の決定およびマッパー切替検知)
             # ---------------------------------------------------------
             if access_addr is not None:
                 is_write = False
@@ -1112,16 +1826,39 @@ class Z80FlowAnalyser:
                         w_reg = "IX" if opcode == 0xDD else "IY"
 
                 if is_write:
-                    # 書き込み先は静的DATAではなく変数領域(WORK)としてマーク
-                    self.mem.mark_attribute(access_addr, "WORK")
-                    self.mem.discard_attribute(access_addr, "DATA")
-                    self.registry.register_address(access_addr, size=access_sz, is_work=True)
+                    # 【メガロム対応】マッパーのバンク切り替えアドレスへの書き込み判定
+                    # 例: KONAMIマッパーで 6000H, 8000H, A000H への書き込み、ASCII8で 6000H-7FFFH への書き込み
+                    if self.mem.is_megarom and self.mem.mapper.is_switch_address(access_addr):
+                        # 直前追跡レジスタから切り替え先バンク番号を取得
+                        write_val = regs.get(w_reg, {}).get("val") if w_reg in regs else None
+                        if write_val is not None:
+                            new_bank_state = self.mem.mapper.apply_write(bank_state, access_addr, write_val)
+                            if new_bank_state != bank_state:
+                                log_key = (pc, access_addr, write_val, new_bank_state)
+                                if log_key not in self.logged_bank_switches:
+                                    self.logged_bank_switches.add(log_key)
+                                    self.logger.log(
+                                        f"[+] バンク切替を検出: PC={format_asm_hex(pc)} "
+                                        f"アドレス={format_asm_hex(access_addr)} 値={format_asm_hex(write_val, 2)} "
+                                        f"-> 新状態={new_bank_state}"
+                                    )
+                                # 現在の実行コンテキストおよび仮想MMUの状態を新しいバンク状態に更新
+                                bank_state = new_bank_state
+                                self.mem.set_active_bank_state(bank_state)
+                        # マッパー切替アドレス自体はハードウェア制御用レジスタであり、RAM上のWORK変数ではないため
+                        # 属性マークは行わず、シンボルレジスタへの登録のみ留める
+                        self.registry.register_address(access_addr, size=access_sz, is_work=False, bank_state=bank_state)
+                    else:
+                        # 通常のメモリ書き込み: 静的DATAではなく動的変数領域(WORK)としてマーク
+                        self.mem.mark_attribute(access_addr, "WORK", bank_state=bank_state, slot_state=slot_state)
+                        self.mem.discard_attribute(access_addr, "DATA", bank_state=bank_state, slot_state=slot_state)
+                        self.registry.register_address(access_addr, size=access_sz, is_work=True, bank_state=bank_state)
 
                     # MSX 割り込みフック登録の検出 (例: ld (H_TIMI), hl 等)
                     if access_addr in MSX_HOOK_ADDRS and w_reg in regs:
                         h_addr = regs[w_reg]["val"]
                         h_src_pc = regs[w_reg]["source_pc"]
-                        if self.mem.is_valid_address(h_addr):
+                        if self.mem.is_valid_address(h_addr, bank_state=bank_state, slot_state=slot_state):
                             log_key = (access_addr, h_addr, h_src_pc)
                             if log_key not in self.logged_interrupt_hooks:
                                 self.logged_interrupt_hooks.add(log_key)
@@ -1130,8 +1867,11 @@ class Z80FlowAnalyser:
                                     f"{format_asm_hex(h_addr)} (PC: {format_asm_hex(pc)})"
                                 )
                             # フック先ハンドラをコードエントリとして追跡スタックに追加
-                            self.registry.register_address(h_addr, is_code=True)
+                            # ハンドラが存在する空間のバンク状態・スロット状態を引き渡す
+                            self.registry.register_address(h_addr, is_code=True, bank_state=bank_state)
                             stack.append((h_addr, {
+                                "bank_state": bank_state,
+                                "slot_state": slot_state,
                                 "regs": copy.deepcopy(regs),
                                 "mem_loads": copy.deepcopy(mem_loads),
                                 "history": list(history)
@@ -1141,9 +1881,9 @@ class Z80FlowAnalyser:
                     if access_addr in self.pointer_work_addresses and w_reg in regs:
                         s_pc = regs[w_reg]["source_pc"]
                         s_val = regs[w_reg]["source_val"]
-                        if s_pc is not None and self.mem.is_valid_address(s_val):
+                        if s_pc is not None and self.mem.is_valid_address(s_val, bank_state=bank_state, slot_state=slot_state):
                             self.pointer_load_pcs.add(s_pc)
-                            self.registry.register_address(s_val)
+                            self.registry.register_address(s_val, bank_state=bank_state)
                             log_key = (access_addr, s_val, s_pc)
                             if log_key not in self.logged_pointer_writes:
                                 self.logged_pointer_writes.add(log_key)
@@ -1152,7 +1892,7 @@ class Z80FlowAnalyser:
                                     f"<- 値: {format_asm_hex(s_val)} (ロード位置: {format_asm_hex(s_pc)})"
                                 )
                 else:
-                    self.registry.register_address(access_addr, size=access_sz)
+                    self.registry.register_address(access_addr, size=access_sz, bank_state=bank_state)
 
             # ---------------------------------------------------------
             # 間接参照ポインタの検出 (HL, DE, BC, IX, IY による間接アクセス)
@@ -1163,18 +1903,19 @@ class Z80FlowAnalyser:
                         (0x80 <= opcode <= 0xBF and (opcode & 7) == 6) or (opcode == 0x36)
             if opcode == 0xCB:
                 # CBプレフィックス下位3ビットが 6 の場合: rlc (hl), bit b, (hl) 等
-                sub_cb = self.mem.get_byte(pc + 1)
+                sub_cb = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
                 if (sub_cb & 7) == 6:
                     is_ind_hl = True
 
+            # 間接メモリアクセス発生時、現在のバンク・スロット状態における参照先を登録する
             if is_ind_hl:
-                self._handle_pointer_dereference("HL", pc, regs, mem_loads)
+                self._handle_pointer_dereference("HL", pc, regs, mem_loads, bank_state, slot_state)
             elif opcode in [0x0A, 0x02]: # 0AH: ld a, (bc) / 02H: ld (bc), a
-                self._handle_pointer_dereference("BC", pc, regs, mem_loads)
+                self._handle_pointer_dereference("BC", pc, regs, mem_loads, bank_state, slot_state)
             elif opcode in [0x1A, 0x12]: # 1AH: ld a, (de) / 12H: ld (de), a
-                self._handle_pointer_dereference("DE", pc, regs, mem_loads)
+                self._handle_pointer_dereference("DE", pc, regs, mem_loads, bank_state, slot_state)
             elif opcode in [0xDD, 0xFD]:
-                sub_op = self.mem.get_byte(pc + 1)
+                sub_op = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
                 reg_name = "IX" if opcode == 0xDD else "IY"
                 is_ind_idx = False
                 if sub_op == 0xCB:
@@ -1185,26 +1926,57 @@ class Z80FlowAnalyser:
                     if ((sub_op >> 3) & 7) == 6 or (sub_op & 7) == 6:
                         is_ind_idx = True
                 if is_ind_idx:
-                    self._handle_pointer_dereference(reg_name, pc, regs, mem_loads)
+                    self._handle_pointer_dereference(reg_name, pc, regs, mem_loads, bank_state, slot_state)
             elif opcode == 0xED:
-                sub_op = self.mem.get_byte(pc + 1)
+                sub_op = self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state)
                 # ブロック転送命令による HL(転送元) / DE(転送先) の間接参照
                 # A0H: LDI, B0H: LDIR, A8H: LDD, B8H: LDDR
                 if sub_op in [0xA0, 0xB0, 0xA8, 0xB8]:
-                    self._handle_pointer_dereference("HL", pc, regs, mem_loads)
-                    self._handle_pointer_dereference("DE", pc, regs, mem_loads)
+                    self._handle_pointer_dereference("HL", pc, regs, mem_loads, bank_state, slot_state)
+                    self._handle_pointer_dereference("DE", pc, regs, mem_loads, bank_state, slot_state)
 
             # ---------------------------------------------------------
             # システムコール引数の検出 (RST 30H または CALL BIOS/BDOS)
             # ---------------------------------------------------------
-            if opcode == 0xF7:  # RST 30H (MSX CALSLT)
-                target_sys = self.mem.get_word(pc + 2)
-                self._check_system_args(target_sys, regs)
+            if opcode == 0xF7:  # RST 30H (MSX CALSLT: インタースロットコール)
+                target_sys = self.mem.get_word(pc + 2, bank_state=bank_state, slot_state=slot_state)
+                self._check_system_args(target_sys, regs, bank_state=bank_state, slot_state=slot_state)
+
             for tgt in branch_targets:
-                self._check_system_args(tgt, regs)
-                self.registry.register_address(tgt, is_code=True)
-                if self.mem.is_valid_address(tgt):
+                self._check_system_args(tgt, regs, bank_state=bank_state, slot_state=slot_state)
+                self.registry.register_address(tgt, is_code=True, bank_state=bank_state)
+
+            # ---------------------------------------------------------
+            # 条件分岐のフラグ評価 (JR cc, JP cc, CALL cc)
+            # ---------------------------------------------------------
+            cond_name = None
+            is_conditional_jump = False
+
+            # JR cc (20H: NZ, 28H: Z, 30H: NC, 38H: C)
+            if opcode in [0x20, 0x28, 0x30, 0x38]:
+                cond_name = {0x20: "nz", 0x28: "z", 0x30: "nc", 0x38: "c"}[opcode]
+                is_conditional_jump = True
+            # JP cc (C2H: NZ, CAH: Z, D2H: NC, DAH: C)
+            elif opcode in [0xC2, 0xCA, 0xD2, 0xDA]:
+                cond_name = {0xC2: "nz", 0xCA: "z", 0xD2: "nc", 0xDA: "c"}[opcode]
+                is_conditional_jump = True
+            # CALL cc (C4H: NZ, CCH: Z, D4H: NC, DCH: C)
+            elif opcode in [0xC4, 0xCC, 0xD4, 0xDC]:
+                cond_name = {0xC4: "nz", 0xCC: "z", 0xD4: "nc", 0xDC: "c"}[opcode]
+
+            cond_result = self._eval_condition(cond_name, flags) if cond_name else None
+
+            # 条件分岐の処理: 静的コード解析の大原則に従い、
+            # 条件付き分岐 (JR cc, JP cc, CALL cc) では成立パス (分岐先) と
+            # 非成立パス (フォールスルー) の双方を無条件に探索キューへ追加する。
+            # 重複する経路は state_key による訪問済み検査で自然に枝刈りされる。
+            for tgt in branch_targets:
+                self._check_system_args(tgt, regs, bank_state=bank_state)
+                self.registry.register_address(tgt, is_code=True, bank_state=bank_state)
+                if self.mem.is_valid_address(tgt, bank_state=bank_state, slot_state=slot_state):
                     stack.append((tgt, {
+                        "bank_state": bank_state,
+                        "slot_state": slot_state,
                         "regs": copy.deepcopy(regs),
                         "mem_loads": copy.deepcopy(mem_loads),
                         "history": list(history)
@@ -1215,17 +1987,19 @@ class Z80FlowAnalyser:
             # ---------------------------------------------------------
             # E9H: jp (hl)
             if opcode == 0xE9:
-                self._detect_and_expand_jump_table("HL", history, stack, regs, mem_loads)
+                self._detect_and_expand_jump_table("HL", history, stack, regs, mem_loads, bank_state=bank_state, slot_state=slot_state)
             # DD E9H: jp (ix) / FD E9H: jp (iy)
-            elif opcode in [0xDD, 0xFD] and self.mem.get_byte(pc + 1) == 0xE9:
+            elif opcode in [0xDD, 0xFD] and self.mem.get_byte(pc + 1, bank_state=bank_state, slot_state=slot_state) == 0xE9:
                 target_reg = "IX" if opcode == 0xDD else "IY"
-                self._detect_and_expand_jump_table(target_reg, history, stack, regs, mem_loads)
+                self._detect_and_expand_jump_table(target_reg, history, stack, regs, mem_loads, bank_state=bank_state, slot_state=slot_state)
 
             # 連続するJPテーブル (C3H xx xx が直後に連続して配置されている領域) の追跡
             if opcode == 0xC3:
                 next_pc = pc + 3
-                if self.mem.is_valid_address(next_pc) and self.mem.get_byte(next_pc) == 0xC3:
+                if self.mem.is_valid_address(next_pc, bank_state=bank_state, slot_state=slot_state) and self.mem.get_byte(next_pc, bank_state=bank_state, slot_state=slot_state) == 0xC3:
                     stack.append((next_pc, {
+                        "bank_state": bank_state,
+                        "slot_state": slot_state,
                         "regs": copy.deepcopy(regs),
                         "mem_loads": copy.deepcopy(mem_loads),
                         "history": list(history)
@@ -1236,15 +2010,149 @@ class Z80FlowAnalyser:
             if len(history) > 12:
                 history.pop(0)
 
-            # フォールスルー (無条件分岐命令以外は後続命令もスタックに追加)
+            # フォールスルー (無条件ジャンプ・無条件復帰などの終端命令以外は常に後続命令をスタックに追加)
             if not is_terminal:
                 stack.append((pc + length, {
+                    "bank_state": bank_state,
+                    "slot_state": slot_state,
                     "regs": copy.deepcopy(regs),
                     "mem_loads": copy.deepcopy(mem_loads),
                     "history": list(history)
                 }))
 
-    def _handle_pointer_dereference(self, reg_name, pc, regs, mem_loads):
+    def _get_r8(self, regs, r_name):
+        """8ビットレジスタの値 (0～255) を取得する。"""
+        r = r_name.upper()
+        return regs.get(r, {}).get("val", 0) & 0xFF
+
+    def _set_r8(self, regs, r_name, val, pc=None):
+        """8ビットレジスタに値を設定する。"""
+        r = r_name.upper()
+        v = val & 0xFF
+        src_pc = pc if pc is not None else regs.get(r, {}).get("source_pc")
+        regs[r] = {"val": v, "source_pc": src_pc, "source_val": v}
+
+    def _get_r16(self, regs, rp_name):
+        """16ビットレジスタペア (BC, DE, HL, IX, IY, SP) の値を取得する。"""
+        rp = rp_name.upper()
+        if rp == "BC": return (self._get_r8(regs, "B") << 8) | self._get_r8(regs, "C")
+        if rp == "DE": return (self._get_r8(regs, "D") << 8) | self._get_r8(regs, "E")
+        if rp == "HL": return (self._get_r8(regs, "H") << 8) | self._get_r8(regs, "L")
+        return regs.get(rp, {}).get("val", 0) & 0xFFFF
+
+    def _set_r16(self, regs, rp_name, val, pc=None):
+        """16ビットレジスタペアに値を設定する (下位8ビットレジスタも同期更新)。"""
+        rp = rp_name.upper()
+        v = val & 0xFFFF
+        src_pc = pc if pc is not None else regs.get(rp, {}).get("source_pc")
+        regs[rp] = {"val": v, "source_pc": src_pc, "source_val": v}
+        if rp == "BC":
+            self._set_r8(regs, "B", (v >> 8) & 0xFF, pc)
+            self._set_r8(regs, "C", v & 0xFF, pc)
+        elif rp == "DE":
+            self._set_r8(regs, "D", (v >> 8) & 0xFF, pc)
+            self._set_r8(regs, "E", v & 0xFF, pc)
+        elif rp == "HL":
+            self._set_r8(regs, "H", (v >> 8) & 0xFF, pc)
+            self._set_r8(regs, "L", v & 0xFF, pc)
+
+    def _eval_condition(self, cond_str, flags):
+        """条件コード (NZ, Z, NC, C) を現在のフラグ状態 (Z, CY) に照らして評価する。
+
+        戻り値:
+            bool or None: 成立なら True, 不成立なら False, フラグ未確定なら None
+        """
+        c = cond_str.lower()
+        z = flags.get("Z")
+        cy = flags.get("CY")
+        if c == "nz": return (not z) if z is not None else None
+        if c == "z":  return bool(z) if z is not None else None
+        if c == "nc": return (not cy) if cy is not None else None
+        if c == "c":  return bool(cy) if cy is not None else None
+        return True
+
+    def _compute_out_a8_slot_state(self, current_slot_state, val_a8):
+        """PPI Port A (ポート A8H: 基本スロット選択レジスタ) への出力値から新スロット状態を算出する。
+
+        引数:
+            current_slot_state (tuple): 現在の ((slots...), (devs...)) スロット状態
+            val_a8 (int): ポート A8H に出力された 8ビット値
+
+        戻り値:
+            tuple: ((new_slots...), (new_devs...)) 更新後のスロット状態タプル
+        """
+        # 各ページの選択スロット番号 (0～3) を抽出
+        p0_slot = (val_a8 >> 0) & 3
+        p1_slot = (val_a8 >> 2) & 3
+        p2_slot = (val_a8 >> 4) & 3
+        p3_slot = (val_a8 >> 6) & 3
+
+        new_slots = (p0_slot, p1_slot, p2_slot, p3_slot)
+        new_devs = [DEV_NONE, DEV_NONE, DEV_NONE, DEV_NONE]
+
+        # カートリッジが挿入されているスロット番号 (スロット1)
+        cart_slot = SLOT_CART
+
+        # Page 0 (0000H～3FFFH): スロット0なら MAIN ROM (BIOS)、カートリッジならROM、それ以外はRAM
+        if p0_slot == SLOT_MAIN_ROM:
+            new_devs[PAGE_0] = DEV_BIOS
+        elif p0_slot == cart_slot:
+            new_devs[PAGE_0] = DEV_ROM
+        else:
+            new_devs[PAGE_0] = DEV_RAM
+
+        # Page 1 (4000H～7FFFH): スロット0なら MAIN ROM (BASIC)、カートリッジならROM、それ以外はRAM
+        if p1_slot == SLOT_MAIN_ROM:
+            new_devs[PAGE_1] = DEV_BASIC
+        elif p1_slot == cart_slot:
+            new_devs[PAGE_1] = DEV_ROM
+        else:
+            new_devs[PAGE_1] = DEV_RAM
+
+        # Page 2 (8000H～BFFFH): カートリッジスロットならROM、それ以外はメインRAM (ワークエリア)
+        if p2_slot == cart_slot:
+            new_devs[PAGE_2] = DEV_ROM
+        else:
+            new_devs[PAGE_2] = DEV_RAM
+
+        # Page 3 (C000H～FFFFH): 通常メインRAM
+        if p3_slot == cart_slot:
+            new_devs[PAGE_3] = DEV_ROM
+        else:
+            new_devs[PAGE_3] = DEV_RAM
+
+        return (new_slots, tuple(new_devs))
+
+    def _compute_enaslt_slot_state(self, current_slot_state, slot_id, target_addr):
+        """MSX BIOS ENASLT (0024H: スロット切り替えルーチン) の引数から新スロット状態を算出する。
+
+        引数:
+            current_slot_state (tuple): 現在のスロット状態
+            slot_id (int): AレジスタのスロットID (0～3: 基本スロット, 80H～: 拡張スロット)
+            target_addr (int): HLレジスタの対象メモリアドレス
+
+        戻り値:
+            tuple: 更新後のスロット状態タプル
+        """
+        page = (target_addr >> 14) & 3
+        pri_slot = slot_id & 3
+        cart_slot = 1 if current_slot_state[PAGE_1] == DEV_ROM else 2
+
+        new_pages = list(current_slot_state)
+
+        if page == PAGE_0:
+            new_pages[PAGE_0] = DEV_BIOS if pri_slot == 0 else (DEV_ROM if pri_slot == cart_slot else DEV_RAM)
+        elif page == PAGE_1:
+            new_pages[PAGE_1] = DEV_ROM if pri_slot == cart_slot else DEV_RAM
+        elif page == PAGE_2:
+            # Page 2 のスロット切り替え: カートリッジROMかRAMワークかを選択
+            new_pages[PAGE_2] = DEV_ROM if pri_slot == cart_slot else DEV_RAM
+        elif page == PAGE_3:
+            new_pages[PAGE_3] = DEV_RAM
+
+        return tuple(new_pages)
+
+    def _handle_pointer_dereference(self, reg_name, pc, regs, mem_loads, bank_state=None, slot_state=None):
         """レジスタ間接参照命令の発生時に、ポインタの参照先および元変数を登録する。
 
         引数:
@@ -1252,6 +2160,7 @@ class Z80FlowAnalyser:
             pc (int): 間接参照命令の実行アドレス
             regs (dict): 現在のレジスタ追跡辞書
             mem_loads (dict): メモリからのロード履歴辞書
+            bank_state (tuple, optional): 現在のバンク状態 (メガロム時の物理オフセット解決用)
         """
         if reg_name in mem_loads:
             w_addr = mem_loads[reg_name]
@@ -1266,57 +2175,123 @@ class Z80FlowAnalyser:
             src_pc = reg_info["source_pc"]
             ptr_val = reg_info["val"]
             self.pointer_load_pcs.add(src_pc)
-            # バイナリ内、またはRAM領域(C000H以上)ならシンボル登録
-            if self.mem.is_valid_address(ptr_val) or ptr_val >= 0xC000:
+            # バイナリ内、またはRAM領域 (C000H以上) ならシンボル登録を行う
+            # メガロム時は bank_state を渡すことで、どのバンクのデータかを特定して登録する
+            if self.mem.is_valid_address(ptr_val, bank_state=bank_state) or ptr_val >= 0xC000:
                 is_work = (ptr_val >= 0xC000)
-                self.registry.register_address(ptr_val, size=1, is_work=is_work)
+                self.registry.register_address(ptr_val, size=1, is_work=is_work, bank_state=bank_state)
 
-    def _check_system_args(self, target_addr, regs):
+    def _check_system_args(self, target_addr, regs, bank_state=None, slot_state=None):
         """呼び出される BIOS / BDOS エントリの引数レジスタに渡されたポインタを登録する。
 
         引数:
             target_addr (int): 呼び出し先システムエントリのアドレス
             regs (dict): 現在のレジスタ追跡辞書
+            bank_state (tuple, optional): 現在のバンク状態 (メガロム時の物理オフセット解決用)
         """
         # MSX BIOS コールの引数ポインタ判定
         if target_addr in BIOS_MEM_ARGS:
-            for rname in BIOS_MEM_ARGS[target_addr]:
+            for rname, access_mode, size_spec in BIOS_MEM_ARGS[target_addr]:
                 if regs.get(rname) and regs[rname]["source_pc"] is not None:
                     arg_addr = regs[rname]["val"]
-                    if self.mem.is_valid_address(arg_addr):
+                    src_pc = regs[rname]["source_pc"]
+
+                    # バッファ長指定の解決 (指定レジスタの追跡値、固定バイト長、または未指定0)
+                    if isinstance(size_spec, str) and size_spec in regs:
+                        resolved_sz = regs[size_spec].get("val", 0)
+                    elif isinstance(size_spec, int):
+                        resolved_sz = size_spec
+                    else:
+                        resolved_sz = 0
+
+                    is_write = access_mode in [ACCESS_WRITE, ACCESS_RW]
+
+                    # バイナリ内アドレス、またはRAM領域 (C000H以上) の場合に追跡対象とする
+                    if self.mem.is_valid_address(arg_addr, bank_state=bank_state) or arg_addr >= 0xC000:
                         log_key = (target_addr, rname, arg_addr)
                         if log_key not in self.logged_sys_args:
                             self.logged_sys_args.add(log_key)
+                            mode_str = {ACCESS_READ: "READ", ACCESS_WRITE: "WRITE", ACCESS_RW: "RW"}.get(access_mode, "UNKNOWN")
+                            sz_cmt = f", 長さ: {resolved_sz} バイト" if resolved_sz > 0 else ""
                             self.logger.log(
                                 f"[+] システム引数参照を検出: {format_asm_hex(target_addr)} 用 "
-                                f"{rname}={format_asm_hex(arg_addr)}"
+                                f"{rname}={format_asm_hex(arg_addr)} ({mode_str}{sz_cmt})"
                             )
-                        self.registry.register_address(arg_addr)
-                        self.pointer_load_pcs.add(regs[rname]["source_pc"])
+
+                        self.pointer_load_pcs.add(src_pc)
+
+                        if self.mem.is_valid_address(arg_addr, bank_state=bank_state):
+                            if is_write:
+                                # 書き込み先バッファ領域全体を WORK 属性としてマーク (静的 DATA 属性から除外)
+                                buf_len = resolved_sz if resolved_sz > 0 else 1
+                                for offset in range(buf_len):
+                                    target_byte = arg_addr + offset
+                                    if self.mem.is_valid_address(target_byte, bank_state=bank_state):
+                                        self.mem.mark_attribute(target_byte, "WORK", bank_state=bank_state)
+                                        self.mem.discard_attribute(target_byte, "DATA", bank_state=bank_state)
+                                self.registry.register_address(arg_addr, size=resolved_sz, is_work=True, bank_state=bank_state)
+                            else:
+                                # 読み出しデータ領域 (静的 DATA 属性を維持)
+                                self.registry.register_address(arg_addr, size=resolved_sz, is_work=False, bank_state=bank_state)
+                        else:
+                            # バイナリ外の RAM ワークエリア (C000H以上)
+                            self.registry.register_address(arg_addr, size=resolved_sz, is_work=True, bank_state=bank_state)
 
         # MSX-DOS BDOS コールの引数ポインタ判定
         elif target_addr in BDOS_ENTRY_ADDRS:
             fn_code = regs.get("C", {}).get("val")
             if fn_code in BDOS_ARG_REGS:
-                for rname in BDOS_ARG_REGS[fn_code]:
+                for rname, access_mode, size_spec in BDOS_ARG_REGS[fn_code]:
                     if regs.get(rname) and regs[rname]["source_pc"] is not None:
                         arg_addr = regs[rname]["val"]
-                        if self.mem.is_valid_address(arg_addr):
+                        src_pc = regs[rname]["source_pc"]
+
+                        # バッファ長指定の解決 (指定レジスタの追跡値、固定バイト長、または未指定0)
+                        if isinstance(size_spec, str) and size_spec in regs:
+                            resolved_sz = regs[size_spec].get("val", 0)
+                        elif isinstance(size_spec, int):
+                            resolved_sz = size_spec
+                        else:
+                            resolved_sz = 0
+
+                        is_write = access_mode in [ACCESS_WRITE, ACCESS_RW]
+
+                        # バイナリ内アドレス、またはRAM領域 (C000H以上) の場合に追跡対象とする
+                        if self.mem.is_valid_address(arg_addr, bank_state=bank_state) or arg_addr >= 0xC000:
                             log_key = (target_addr, fn_code, rname, arg_addr)
                             if log_key not in self.logged_sys_args:
                                 self.logged_sys_args.add(log_key)
+                                mode_str = {ACCESS_READ: "READ", ACCESS_WRITE: "WRITE", ACCESS_RW: "RW"}.get(access_mode, "UNKNOWN")
+                                sz_cmt = f", 長さ: {resolved_sz} バイト" if resolved_sz > 0 else ""
                                 self.logger.log(
                                     f"[+] BDOS Fn {format_asm_hex(fn_code, 2)} 引数参照を検出: "
-                                    f"{rname}={format_asm_hex(arg_addr)}"
+                                    f"{rname}={format_asm_hex(arg_addr)} ({mode_str}{sz_cmt})"
                                 )
-                            self.registry.register_address(arg_addr)
-                            self.pointer_load_pcs.add(regs[rname]["source_pc"])
 
-    def _detect_and_expand_jump_table(self, target_reg, history, stack, regs, mem_loads):
+                            self.pointer_load_pcs.add(src_pc)
+
+                            if self.mem.is_valid_address(arg_addr, bank_state=bank_state):
+                                if is_write:
+                                    # 書き込み先バッファ・FCB領域全体を WORK 属性としてマーク (静的 DATA 属性から除外)
+                                    buf_len = resolved_sz if resolved_sz > 0 else 1
+                                    for offset in range(buf_len):
+                                        target_byte = arg_addr + offset
+                                        if self.mem.is_valid_address(target_byte, bank_state=bank_state):
+                                            self.mem.mark_attribute(target_byte, "WORK", bank_state=bank_state)
+                                            self.mem.discard_attribute(target_byte, "DATA", bank_state=bank_state)
+                                    self.registry.register_address(arg_addr, size=resolved_sz, is_work=True, bank_state=bank_state)
+                                else:
+                                    # 読み出しデータ領域 (静的 DATA 属性を維持)
+                                    self.registry.register_address(arg_addr, size=resolved_sz, is_work=False, bank_state=bank_state)
+                        else:
+                            # バイナリ外の RAM ワークエリア (C000H以上)
+                            self.registry.register_address(arg_addr, size=resolved_sz, is_work=True, bank_state=bank_state)
+
+    def _detect_and_expand_jump_table(self, target_reg, history, stack, regs, mem_loads, bank_state=None, slot_state=None):
         """JP (HL) / JP (IX) パターンからジャンプテーブルのベースアドレスを特定し分岐先を回収する。
 
         【不具合修正・ロジック強化】
-        直前の実行履歴（同一経路のみ）からベースアドレス候補を探索し、
+        直前の実行履歴 (同一経路のみ) からベースアドレス候補を探索し、
         さらにテーブル参照イディオムの妥当性を検証した上で安全に分岐先を展開する。
 
         引数:
@@ -1325,6 +2300,8 @@ class Z80FlowAnalyser:
             stack (list): 解析待ちスタック
             regs (dict): レジスタ状態辞書
             mem_loads (dict): メモリロード状態辞書
+            bank_state (tuple, optional): 現在のバンク状態
+            slot_state (tuple, optional): 現在のスロット状態 (回収した分岐先へ引き渡す)
         """
         table_base = None
         has_table_calc = False
@@ -1348,35 +2325,38 @@ class Z80FlowAnalyser:
                 table_base = h_imm
                 break
 
-        if table_base is None or not self.mem.is_valid_address(table_base):
+        if table_base is None or not self.mem.is_valid_address(table_base, bank_state=bank_state, slot_state=slot_state):
             return
 
-        self.registry.register_address(table_base)
+        self.registry.register_address(table_base, bank_state=bank_state)
         cur_ptr = table_base
         invalid_consecutive = 0
         collected_targets = []
 
         # テーブルから2バイト単位 (リトルエンディアン) でターゲットアドレスを走査
-        while self.mem.is_valid_address(cur_ptr):
+        while self.mem.is_valid_address(cur_ptr, bank_state=bank_state, slot_state=slot_state):
             if cur_ptr > table_base:
                 # 既に別ラベルが定義されている、あるいは確定済みCODE領域に衝突した場合は終了
                 if cur_ptr in self.registry.labels:
                     break
-                if self.mem.has_attribute(cur_ptr, "CODE"):
+                if self.mem.has_attribute(cur_ptr, "CODE", bank_state=bank_state, slot_state=slot_state):
                     break
 
             # 1つのテーブルの走査上限は安全のため 512 バイト (256エントリ) とする
             if (cur_ptr - table_base) >= 512:
                 break
 
-            tgt_addr = self.mem.get_word(cur_ptr)
+            tgt_addr = self.mem.get_word(cur_ptr, bank_state=bank_state, slot_state=slot_state)
             # アドレスの妥当性検証 (バイナリ範囲内かつ 0000H, FFFFH でないこと)
-            is_valid = self.mem.is_valid_address(tgt_addr) and tgt_addr not in [0x0000, 0xFFFF]
+            is_valid = self.mem.is_valid_address(tgt_addr, bank_state=bank_state, slot_state=slot_state) and tgt_addr not in [0x0000, 0xFFFF]
 
             if is_valid:
                 invalid_consecutive = 0
-                self.registry.register_address(tgt_addr, is_code=True)
+                self.registry.register_address(tgt_addr, is_code=True, bank_state=bank_state)
+                # テーブルから得られた分岐先へ現在のバンク状態・スロット状態を引き渡してスタックへ積む
                 stack.append((tgt_addr, {
+                    "bank_state": bank_state,
+                    "slot_state": slot_state,
                     "regs": copy.deepcopy(regs),
                     "mem_loads": copy.deepcopy(mem_loads),
                     "history": list(history)
@@ -1403,70 +2383,432 @@ class Z80FlowAnalyser:
             )
 
     def run_gap_sweep(self):
-        """CODE属性の間に挟まれた未参照ブロック(間接コール等で通常の追跡から漏れたルーチン)を検出し、追加解析を行う。"""
+        """CODE属性の間に挟まれた未参照ブロック (間接コール等で通常の追跡から漏れたルーチン) を検出し、追加解析を行う。
+        メガロム時は物理ROMの全バンクを対象に走査を行い、各バンクのコンテキストでエントリを回収する。
+        """
         new_entries = []
-        in_gap = False
-        gap_start = None
 
-        referenced = set(self.registry.labels.keys())
+        if self.mem.is_megarom:
+            # ---------------------------------------------------------
+            # メガロム時のギャップ走査: 全物理バンクを走査
+            # ---------------------------------------------------------
+            bank_size = self.mem.mapper.BANK_SIZE
+            num_banks = self.mem.mapper.num_banks
+            referenced_phys = set(self.registry.phys_labels.keys())
 
-        for addr in range(self.mem.base_addr, self.mem.end_addr):
-            is_code = self.mem.has_attribute(addr, "CODE")
-            is_work = self.mem.has_attribute(addr, "WORK")
+            for bank_idx in range(num_banks):
+                bank_phys_start = bank_idx * bank_size
+                bank_phys_end = bank_phys_start + bank_size
+                window_base = self.mem.mapper.get_default_window_base(bank_idx)
 
-            if not is_code and not is_work:
-                # 直前がCODEで現在地がDATA(未確定)の場合、ギャップの開始とみなす
-                if not in_gap:
-                    if addr > self.mem.base_addr and self.mem.has_attribute(addr - 1, "CODE"):
-                        in_gap = True
-                        gap_start = addr
+                # 該当バンク用の仮想MMU状態を構築
+                # ASCII16 (要素数2) の場合は 8000H を窓1として扱い、8KBマッパーでは窓2として扱う
+                test_state = list(self.mem.mapper.get_initial_bank_state())
+                if len(test_state) == 2:
+                    w_idx = 0 if window_base == 0x4000 else 1
+                else:
+                    w_idx = 0 if window_base == 0x4000 else (1 if window_base == 0x6000 else 2)
+
+                if w_idx < len(test_state):
+                    test_state[w_idx] = bank_idx
+                bank_state = tuple(test_state)
+
+                in_gap = False
+                gap_start_phys = None
+
+                for phys in range(bank_phys_start, bank_phys_end):
+                    is_code = self.mem.has_attribute_phys(phys, "CODE")
+                    is_work = self.mem.has_attribute_phys(phys, "WORK")
+
+                    if not is_code and not is_work:
+                        if not in_gap:
+                            if phys > bank_phys_start and self.mem.has_attribute_phys(phys - 1, "CODE"):
+                                in_gap = True
+                                gap_start_phys = phys
+                    else:
+                        if in_gap:
+                            gap_end_phys = phys - 1
+                            if is_code and gap_end_phys >= gap_start_phys:
+                                has_ref = any(p in referenced_phys for p in range(gap_start_phys, gap_end_phys + 1))
+                                if not has_ref:
+                                    first_b = self.mem.get_byte_phys(gap_start_phys)
+                                    # パディングバイト (00H または FFH) の連続でなければ未参照コードエントリとして回収
+                                    if first_b not in [0x00, 0xFF]:
+                                        gap_offset = gap_start_phys - bank_phys_start
+                                        gap_pc = window_base + gap_offset
+                                        self.logger.log(
+                                            f"[*] 未参照コードブロックを検出: バンク{bank_idx:02X} "
+                                            f"{format_asm_hex(gap_pc)} (物理: {format_asm_hex(gap_start_phys, 5)})"
+                                        )
+                                        self.registry.register_address(gap_pc, is_code=True, bank_state=bank_state, phys_addr=gap_start_phys)
+                                        self.registry.phys_uncalled_entries.add(gap_start_phys)
+                                        new_entries.append((gap_pc, bank_state))
+                            in_gap = False
+        else:
+            # ---------------------------------------------------------
+            # 通常ROM / COM / BLOAD 時のギャップ走査: フラットな16ビット空間を走査
+            # ---------------------------------------------------------
+            in_gap = False
+            gap_start = None
+            referenced = set(self.registry.labels.keys())
+
+            # 通常カートリッジROMの場合、Page 1 と Page 2 の双方が DEV_ROM である
+            # 実行時スロット状態を確実に走査コンテキストとして適用する
+            is_normal_rom = (not self.mem.is_megarom and not self.mem.is_com_format)
+            if is_normal_rom and self.mem.base_addr >= 0x4000:
+                active_sstate = (
+                    (SLOT_MAIN_ROM, SLOT_CART, SLOT_CART, SLOT_MAIN_RAM),
+                    (DEV_BIOS, DEV_ROM, DEV_ROM, DEV_RAM)
+                )
             else:
-                if in_gap:
-                    gap_end = addr - 1
-                    # ギャップの終端が再びCODEに接続しており、かつ内部に既存ラベル参照が存在しない場合
-                    if is_code and gap_end >= gap_start:
-                        has_ref = any(a in referenced for a in range(gap_start, gap_end + 1))
-                        if not has_ref:
-                            first_b = self.mem.get_byte(gap_start)
-                            # パディング (00H や FFH の連続) でなければ未呼び出しコードエントリとして回収
-                            if first_b not in [0x00, 0xFF]:
-                                self.logger.log(f"[*] 未参照コードブロックを検出: {format_asm_hex(gap_start)} - {format_asm_hex(gap_end)}")
-                                new_entries.append(gap_start)
-                                self.registry.register_address(gap_start, is_code=True)
-                                self.registry.uncalled_entries.add(gap_start)
-                    in_gap = False
+                active_sstate = self.mem.current_slot_state
+
+            for addr in range(self.mem.base_addr, self.mem.end_addr):
+                is_code = self.mem.has_attribute(addr, "CODE", slot_state=active_sstate)
+                is_work = self.mem.has_attribute(addr, "WORK", slot_state=active_sstate)
+
+                if not is_code and not is_work:
+                    # 直前がCODEで現在地がDATA (未確定) の場合、ギャップの開始とみなす
+                    if not in_gap:
+                        if addr > self.mem.base_addr and self.mem.has_attribute(addr - 1, "CODE", slot_state=active_sstate):
+                            in_gap = True
+                            gap_start = addr
+                else:
+                    if in_gap:
+                        gap_end = addr - 1
+                        # ギャップの終端が再びCODEに接続しており、かつ内部に既存ラベル参照が存在しない場合
+                        if is_code and gap_end >= gap_start:
+                            has_ref = any(a in referenced for a in range(gap_start, gap_end + 1))
+                            if not has_ref:
+                                first_b = self.mem.get_byte(gap_start, slot_state=active_sstate)
+                                # パディング (00H や FFH の連続) でなければ未呼び出しコードエントリとして回収
+                                if first_b not in [0x00, 0xFF]:
+                                    self.logger.log(f"[*] 未参照コードブロックを検出: {format_asm_hex(gap_start)} - {format_asm_hex(gap_end)}")
+                                    self.registry.register_address(gap_start, is_code=True)
+                                    self.registry.uncalled_entries.add(gap_start)
+                                    # 回収したルーチンへ確実に ROM 有効化スロット状態を引き渡す
+                                    new_entries.append((gap_start, None, active_sstate))
+                        in_gap = False
 
         # 発見した未参照ブロックの先頭から再度フロー解析を実行
+        # 回収した各ルーチンが属する固有のバンク・スロット状態を引き渡して再解析する
         if new_entries:
             self._trace_from_entries(new_entries)
 
     def merge_unreferenced_work_data(self):
         """WORK変数の直後に存在する未参照の短いDATA領域をMERGE属性として統合する。
 
-        ROMバイナリ内でワークエリアや変数の直後に存在する1～2バイトの余白（パディングや
-        複数バイト変数の後続バイト）が孤立した db として出力されるのを抑制する。
+        バイナリ内でワークエリアや変数の直後に存在する1～2バイトの余白 (パディングや
+        複数バイト変数の後続バイト) が孤立した db として出力されるのを抑制する。
+        メガロム時は物理ROM全容量にわたって属性を走査・統合する。
         """
         if self.max_merge_limit < 1:
             return
 
-        for addr in range(self.mem.base_addr, self.mem.end_addr):
-            if self.mem.has_attribute(addr, "WORK"):
-                next_addr = addr + 1
-                merge_count = 0
-                while next_addr < self.mem.end_addr:
-                    if next_addr in self.registry.labels or self.mem.has_attribute(next_addr, "WORK"):
-                        break
-                    if merge_count >= self.max_merge_limit:
-                        break
-                    if (self.mem.has_attribute(next_addr, "DATA") and
-                            not self.mem.has_attribute(next_addr, "CODE") and
-                            not self.mem.has_attribute(next_addr, "WORK")):
-                        self.mem.mark_attribute(next_addr, "MERGE")
-                        self.mem.discard_attribute(next_addr, "DATA")
-                        merge_count += 1
-                        next_addr += 1
-                    else:
-                        break
+        if self.mem.is_megarom:
+            # メガロム時: 物理ROMオフセット全体を走査
+            total_phys = len(self.mem.raw_bytes)
+            for phys in range(total_phys):
+                if self.mem.has_attribute_phys(phys, "WORK"):
+                    next_phys = phys + 1
+                    merge_count = 0
+                    while next_phys < total_phys:
+                        # 物理ラベルが定義されているか、別のWORK領域に到達した場合は中断
+                        if next_phys in self.registry.phys_labels or self.mem.has_attribute_phys(next_phys, "WORK"):
+                            break
+                        if merge_count >= self.max_merge_limit:
+                            break
+                        if (self.mem.has_attribute_phys(next_phys, "DATA") and
+                                not self.mem.has_attribute_phys(next_phys, "CODE") and
+                                not self.mem.has_attribute_phys(next_phys, "WORK")):
+                            self.mem.mark_attribute_phys(next_phys, "MERGE")
+                            self.mem.discard_attribute_phys(next_phys, "DATA")
+                            merge_count += 1
+                            next_phys += 1
+                        else:
+                            break
+        else:
+            # 通常ROM / COM / BLOAD 時: フラットな16ビット空間を走査
+            for addr in range(self.mem.base_addr, self.mem.end_addr):
+                if self.mem.has_attribute(addr, "WORK"):
+                    next_addr = addr + 1
+                    merge_count = 0
+                    while next_addr < self.mem.end_addr:
+                        if next_addr in self.registry.labels or self.mem.has_attribute(next_addr, "WORK"):
+                            break
+                        if merge_count >= self.max_merge_limit:
+                            break
+                        if (self.mem.has_attribute(next_addr, "DATA") and
+                                not self.mem.has_attribute(next_addr, "CODE") and
+                                not self.mem.has_attribute(next_addr, "WORK")):
+                            self.mem.mark_attribute(next_addr, "MERGE")
+                            self.mem.discard_attribute(next_addr, "DATA")
+                            merge_count += 1
+                            next_addr += 1
+                        else:
+                            break
+
+
+# =====================================================================
+# メガロムマッパー定義クラス群 (仮想MMUレイヤ)
+# =====================================================================
+class MegaRomMapper:
+    """メガロムマッパーの抽象基底クラス。
+
+    各マッパー方式における論理ウィンドウ分割、バンク切替アドレス判定、
+    および論理アドレスからROM物理オフセットへの変換を規定する。
+    """
+    NAME = "UNKNOWN"
+    BANK_SIZE = 0x2000  # 標準バンクサイズ (8KB)
+
+    def __init__(self, rom_size):
+        self.rom_size = rom_size
+        self.num_banks = max(1, rom_size // self.BANK_SIZE)
+
+    def get_initial_bank_state(self):
+        """起動時の初期バンク割り当てタプルを返す。"""
+        raise NotImplementedError
+
+    def is_switch_address(self, addr):
+        """指定アドレスへの書き込みがバンク切り替えを引き起こすか判定する。"""
+        raise NotImplementedError
+
+    def apply_write(self, current_state, addr, val):
+        """書き込みアドレスと値から新しいバンク状態タプルを返す。"""
+        raise NotImplementedError
+
+    def to_phys_offset(self, bank_state, logical_addr):
+        """現在のバンク状態に基づき論理アドレス(16bit)をROM物理オフセットに変換する。
+        ROM領域外 (RAMや未マップ領域) の場合は None を返す。
+        """
+        raise NotImplementedError
+
+    def get_default_window_base(self, bank_idx):
+        """指定バンクがソースコード出力時に通常配置されるべきデフォルト論理ベースアドレス (ORG) を返す。
+        派生クラスでオーバーライドされない場合は 8000H (MSXの標準可変バンク窓) を返す。
+        """
+        return 0x8000
+
+
+class KonamiMapper(MegaRomMapper):
+    """コナミ標準マッパー (SCCなし: 8KB*4バンク構成)。
+
+    - 4000H-5FFFH: バンク0固定 (INITヘッダ・常駐共通コード)
+    - 6000H-7FFFH: 6000H書き込みで切替 (初期状態はバンク1)
+    - 8000H-9FFFH: 8000H書き込みで切替 (メイン可変バンク窓)
+    - A000H-BFFFH: A000H書き込みで切替
+    """
+    NAME = "KONAMI"
+    BANK_SIZE = 0x2000
+
+    def get_initial_bank_state(self):
+        # リセット直後: ウィンドウ0=0, ウィンドウ1=1, ウィンドウ2=0, ウィンドウ3=0
+        return (0, 1, 0, 0)
+
+    def is_switch_address(self, addr):
+        return 0x6000 <= addr <= 0xBFFF
+
+    def apply_write(self, current_state, addr, val):
+        w0, w1, w2, w3 = current_state
+        bank = val & (self.num_banks - 1)
+        if 0x6000 <= addr <= 0x7FFF:
+            return (w0, bank, w2, w3)
+        elif 0x8000 <= addr <= 0x9FFF:
+            return (w0, w1, bank, w3)
+        elif 0xA000 <= addr <= 0xBFFF:
+            return (w0, w1, w2, bank)
+        return current_state
+
+    def to_phys_offset(self, bank_state, logical_addr):
+        if 0x4000 <= logical_addr < 0x6000:
+            return 0 * self.BANK_SIZE + (logical_addr - 0x4000)  # バンク0固定
+        elif 0x6000 <= logical_addr < 0x8000:
+            return bank_state[1] * self.BANK_SIZE + (logical_addr - 0x6000)
+        elif 0x8000 <= logical_addr < 0xA000:
+            return bank_state[2] * self.BANK_SIZE + (logical_addr - 0x8000)
+        elif 0xA000 <= logical_addr < 0xC000:
+            return bank_state[3] * self.BANK_SIZE + (logical_addr - 0xA000)
+        return None
+
+    def get_default_window_base(self, bank_idx):
+        # バンク0は4000H固定、バンク1は初期配置の6000H、それ以降は切り替え窓2の8000Hに配置
+        if bank_idx == 0:
+            return 0x4000
+        elif bank_idx == 1:
+            return 0x6000
+        else:
+            return 0x8000
+
+
+class Ascii8Mapper(MegaRomMapper):
+    """ASCII 8KBマッパー (8KB*4バンク構成)。
+
+    - 4000H-5FFFH: 6000H-67FFH 書き込みで切替 (窓0)
+    - 6000H-7FFFH: 6800H-6FFFH 書き込みで切替 (窓1)
+    - 8000H-9FFFH: 7000H-77FFH 書き込みで切替 (窓2)
+    - A000H-BFFFH: 7800H-7FFFH 書き込みで切替 (窓3)
+    """
+    NAME = "ASCII8"
+    BANK_SIZE = 0x2000
+
+    def get_initial_bank_state(self):
+        # リセット直後は全窓バンク0
+        return (0, 0, 0, 0)
+
+    def is_switch_address(self, addr):
+        return 0x6000 <= addr <= 0x7FFF
+
+    def apply_write(self, current_state, addr, val):
+        w0, w1, w2, w3 = current_state
+        bank = val & (self.num_banks - 1)
+        if 0x6000 <= addr <= 0x67FF:
+            return (bank, w1, w2, w3)
+        elif 0x6800 <= addr <= 0x6FFF:
+            return (w0, bank, w2, w3)
+        elif 0x7000 <= addr <= 0x77FF:
+            return (w0, w1, bank, w3)
+        elif 0x7800 <= addr <= 0x7FFF:
+            return (w0, w1, w2, bank)
+        return current_state
+
+    def to_phys_offset(self, bank_state, logical_addr):
+        if 0x4000 <= logical_addr < 0x6000:
+            return bank_state[0] * self.BANK_SIZE + (logical_addr - 0x4000)
+        elif 0x6000 <= logical_addr < 0x8000:
+            return bank_state[1] * self.BANK_SIZE + (logical_addr - 0x6000)
+        elif 0x8000 <= logical_addr < 0xA000:
+            return bank_state[2] * self.BANK_SIZE + (logical_addr - 0x8000)
+        elif 0xA000 <= logical_addr < 0xC000:
+            return bank_state[3] * self.BANK_SIZE + (logical_addr - 0xA000)
+        return None
+
+    def get_default_window_base(self, bank_idx):
+        # バンク0はROMヘッダを含む4000H、バンク1は6000H、それ以降は通常切り替え窓2の8000H
+        if bank_idx == 0:
+            return 0x4000
+        elif bank_idx == 1:
+            return 0x6000
+        else:
+            return 0x8000
+
+
+class Ascii16Mapper(MegaRomMapper):
+    """ASCII 16KBマッパー (16KB*2バンク構成)。
+
+    - 4000H-7FFFH: 6000H-6FFFH 書き込みで切替 (セグメント1)
+    - 8000H-BFFFH: 7000H-7FFFH 書き込みで切替 (セグメント2)
+    """
+    NAME = "ASCII16"
+    BANK_SIZE = 0x4000  # 16KB
+
+    def get_initial_bank_state(self):
+        # リセット直後: ページ1=バンク0, ページ2=バンク0
+        return (0, 0)
+
+    def is_switch_address(self, addr):
+        return 0x6000 <= addr <= 0x7FFF
+
+    def apply_write(self, current_state, addr, val):
+        w0, w1 = current_state
+        bank = val & (self.num_banks - 1)
+        if 0x6000 <= addr <= 0x6FFF:
+            return (bank, w1)
+        elif 0x7000 <= addr <= 0x7FFF:
+            return (w0, bank)
+        return current_state
+
+    def to_phys_offset(self, bank_state, logical_addr):
+        if 0x4000 <= logical_addr < 0x8000:
+            return bank_state[0] * self.BANK_SIZE + (logical_addr - 0x4000)
+        elif 0x8000 <= logical_addr < 0xC000:
+            return bank_state[1] * self.BANK_SIZE + (logical_addr - 0x8000)
+        return None
+
+    def get_default_window_base(self, bank_idx):
+        # バンク0は4000H固定、バンク1以降は切り替えセグメント2の8000Hに配置
+        if bank_idx == 0:
+            return 0x4000
+        else:
+            return 0x8000
+
+
+class KonamiSccMapper(MegaRomMapper):
+    """コナミ SCCマッパー (8KB*4バンク構成 + SCC音源レジスタ)。
+
+    - 4000H-5FFFH: 5000H-57FFH 書き込みで切替
+    - 6000H-7FFFH: 7000H-77FFH 書き込みで切替
+    - 8000H-9FFFH: 9000H-97FFH 書き込みで切替 (3FH書き込みで9800H-9FFFHがSCCレジスタ化)
+    - A000H-BFFFH: B000H-B7FFH 書き込みで切替
+    """
+    NAME = "KONAMI_SCC"
+    BANK_SIZE = 0x2000
+
+    def get_initial_bank_state(self):
+        return (0, 1, 2, 3)
+
+    def is_switch_address(self, addr):
+        return (0x5000 <= addr <= 0x57FF) or (0x7000 <= addr <= 0x77FF) or \
+               (0x9000 <= addr <= 0x97FF) or (0xB000 <= addr <= 0xB7FF)
+
+    def apply_write(self, current_state, addr, val):
+        w0, w1, w2, w3 = current_state
+        bank = val & (self.num_banks - 1)
+        if 0x5000 <= addr <= 0x57FF:
+            return (bank, w1, w2, w3)
+        elif 0x7000 <= addr <= 0x77FF:
+            return (w0, bank, w2, w3)
+        elif 0x9000 <= addr <= 0x97FF:
+            return (w0, w1, bank, w3)
+        elif 0xB000 <= addr <= 0xB7FF:
+            return (w0, w1, w2, bank)
+        return current_state
+
+    def to_phys_offset(self, bank_state, logical_addr):
+        # 9800H-9FFFH で SCC レジスタが有効化されている場合は ROM 参照から除外
+        if (bank_state[2] & 0x3F) == 0x3F and 0x9800 <= logical_addr < 0xA000:
+            return None
+        if 0x4000 <= logical_addr < 0x6000:
+            return bank_state[0] * self.BANK_SIZE + (logical_addr - 0x4000)
+        elif 0x6000 <= logical_addr < 0x8000:
+            return bank_state[1] * self.BANK_SIZE + (logical_addr - 0x6000)
+        elif 0x8000 <= logical_addr < 0xA000:
+            return bank_state[2] * self.BANK_SIZE + (logical_addr - 0x8000)
+        elif 0xA000 <= logical_addr < 0xC000:
+            return bank_state[3] * self.BANK_SIZE + (logical_addr - 0xA000)
+        return None
+
+    def get_default_window_base(self, bank_idx):
+        # 4バンク標準配置 (0->4000H, 1->6000H, 2->8000H, 3->A000H)、それ以降は8000H
+        if bank_idx == 0:
+            return 0x4000
+        elif bank_idx == 1:
+            return 0x6000
+        elif bank_idx == 2:
+            return 0x8000
+        elif bank_idx == 3:
+            return 0xA000
+        else:
+            return 0x8000
+
+
+# マッパー識別名とクラスの対応辞書
+MAPPER_REGISTRY = {
+    "KONAMI": KonamiMapper,
+    "ASCII8": Ascii8Mapper,
+    "ASCII16": Ascii16Mapper,
+    "KONAMI_SCC": KonamiSccMapper,
+}
+
+def create_mega_mapper(mapper_name, rom_size):
+    """マッパー識別名から対応するマッパーインスタンスを生成する。"""
+    if not mapper_name:
+        return None
+    key = mapper_name.upper().replace("-", "_")
+    cls = MAPPER_REGISTRY.get(key)
+    if cls:
+        return cls(rom_size)
+    return None
+
 
 # =====================================================================
 # 出力生成クラス
@@ -1582,60 +2924,167 @@ class DisassemblyOutputGenerator:
                     out.write(f"{name:16} EQU {format_asm_hex(addr)}\n")
                 out.write("\n")
 
-            out.write(f"    ORG {format_asm_hex(self.base_addr)}\n\n")
+            if self.mem.is_megarom:
+                # -------------------------------------------------------------
+                # メガロム時の逆アセンブル出力: バンクごとに分割して順次出力
+                # -------------------------------------------------------------
+                bank_size = self.mem.mapper.BANK_SIZE
+                num_banks = self.mem.mapper.num_banks
+                total_phys = len(self.mem.raw_bytes)
 
-            pc = self.base_addr
-            while pc < self.mem.end_addr:
-                # MSX ROM 'AB' ヘッダ構造の整形出力 (INIT, STATEMENT, DEVICE, TEXT)
-                if self.header_addr is not None and pc == self.header_addr:
-                    # 'A' = 41H, 'B' = 42H のシグネチャ照合
-                    if self.mem.get_byte(pc) == 0x41 and self.mem.get_byte(pc + 1) == 0x42:
-                        out.write("\nROM_HEADER:\n")
-                        out.write('    db  "AB"\n')
-                        init_p = self.mem.get_word(pc + 2)  # 初期化ルーチンアドレス
-                        stmt_p = self.mem.get_word(pc + 4)  # 拡張ステートメントハンドラアドレス
-                        dev_p  = self.mem.get_word(pc + 6)  # 拡張デバイスハンドラアドレス
-                        text_p = self.mem.get_word(pc + 8)  # BASICプログラムテキストアドレス
+                for bank_idx in range(num_banks):
+                    bank_phys_start = bank_idx * bank_size
+                    bank_phys_end = min(bank_phys_start + bank_size, total_phys)
+                    window_base = self.mem.mapper.get_default_window_base(bank_idx)
+                    window_end = window_base + bank_size - 1
 
-                        def get_l(a):
-                            return self.registry.get_label(a) if a else "0000H"
+                    # 該当バンク用の仮想MMU状態をアクティブに設定
+                    # ASCII16 (要素数2) の場合は 8000H を窓1として扱い、8KBマッパーでは窓2として扱う
+                    test_state = list(self.mem.mapper.get_initial_bank_state())
+                    if len(test_state) == 2:
+                        w_idx = 0 if window_base == 0x4000 else 1
+                    else:
+                        w_idx = 0 if window_base == 0x4000 else (1 if window_base == 0x6000 else 2)
 
-                        out.write(f"    dw  {get_l(init_p)} ; INIT\n")
-                        out.write(f"    dw  {get_l(stmt_p)} ; STATEMENT\n")
-                        out.write(f"    dw  {get_l(dev_p)}  ; DEVICE\n")
-                        out.write(f"    dw  {get_l(text_p)} ; TEXT\n")
-                        reserved = [format_asm_hex(self.mem.get_byte(pc + 10 + i), 2) for i in range(6)]
-                        out.write(f"    db  {', '.join(reserved)} ; Reserved\n\n")
-                        pc += 16
-                        continue
+                    if w_idx < len(test_state):
+                        test_state[w_idx] = bank_idx
+                    bank_state = tuple(test_state)
+                    self.mem.set_active_bank_state(bank_state)
 
-                # 行頭ラベルの出力
-                if pc in self.registry.labels:
-                    label_name = self.registry.labels[pc]
-                    comment = " ; [Uncalled code]" if pc in self.registry.uncalled_entries else ""
-                    out.write(f"\n{label_name}:{comment}\n")
+                    # バンク境界ヘッダの出力
+                    out.write("; " + "=" * 70 + "\n")
+                    out.write(f"; BANK {bank_idx:02X} (Logical: {format_asm_hex(window_base)} - {format_asm_hex(window_end)} / "
+                              f"Phys: {format_asm_hex(bank_phys_start, 5)} - {format_asm_hex(bank_phys_end - 1, 5)})\n")
+                    out.write("; " + "=" * 70 + "\n")
+                    out.write(f"    ORG {format_asm_hex(window_base)}\n\n")
 
-                # 命令 (CODE) と静的データ (DATA / MERGE) の切り替え出力
-                if self.mem.has_attribute(pc, "CODE"):
-                    length, _, text, _, _, _, _ = self.decoder.decode(pc, self.registry.get_label)
-                    out.write(f"    {text}\n")
-                    pc += length
-                else:
-                    # DATA領域: 最大16バイト単位で db 文にまとめて出力
-                    db_bytes = [self.mem.get_byte(pc)]
-                    pc += 1
-                    while pc < self.mem.end_addr and not self.mem.has_attribute(pc, "CODE"):
-                        if self.header_addr is not None and pc == self.header_addr:
-                            break
-                        if pc in self.registry.labels:
-                            break
-                        if len(db_bytes) >= 16:
-                            break
-                        db_bytes.append(self.mem.get_byte(pc))
+                    phys = bank_phys_start
+                    while phys < bank_phys_end:
+                        offset_in_bank = phys - bank_phys_start
+                        cur_pc = window_base + offset_in_bank
+
+                        # バンク0 先頭の MSX ROM 'AB' ヘッダ構造の整形出力
+                        if bank_idx == 0 and offset_in_bank == 0:
+                            if self.mem.get_byte_phys(phys) == 0x41 and self.mem.get_byte_phys(phys + 1) == 0x42:
+                                out.write("\nROM_HEADER:\n")
+                                out.write('    db  "AB"\n')
+                                init_p = self.mem.get_byte_phys(phys + 2) | (self.mem.get_byte_phys(phys + 3) << 8)
+                                stmt_p = self.mem.get_byte_phys(phys + 4) | (self.mem.get_byte_phys(phys + 5) << 8)
+                                dev_p  = self.mem.get_byte_phys(phys + 6) | (self.mem.get_byte_phys(phys + 7) << 8)
+                                text_p = self.mem.get_byte_phys(phys + 8) | (self.mem.get_byte_phys(phys + 9) << 8)
+
+                                def get_l(a):
+                                    return self.registry.get_label(a, bank_state=bank_state) if a else "0000H"
+
+                                out.write(f"    dw  {get_l(init_p)} ; INIT\n")
+                                out.write(f"    dw  {get_l(stmt_p)} ; STATEMENT\n")
+                                out.write(f"    dw  {get_l(dev_p)}  ; DEVICE\n")
+                                out.write(f"    dw  {get_l(text_p)} ; TEXT\n")
+                                reserved = [format_asm_hex(self.mem.get_byte_phys(phys + 10 + i), 2) for i in range(6)]
+                                out.write(f"    db  {', '.join(reserved)} ; Reserved\n\n")
+                                phys += 16
+                                continue
+
+                        # 物理ラベルの出力
+                        phys_lbl = self.registry.get_phys_label(phys)
+                        if phys_lbl:
+                            comment = " ; [Uncalled code]" if phys in self.registry.phys_uncalled_entries else ""
+                            out.write(f"\n{phys_lbl}:{comment}\n")
+
+                        # 命令 (CODE) と静的データ (DATA / MERGE) の出力
+                        if self.mem.has_attribute_phys(phys, "CODE"):
+                            length, _, text, _, _, _, _ = self.decoder.decode(
+                                cur_pc,
+                                lambda a: self.registry.get_label(a, bank_state=bank_state)
+                            )
+                            out.write(f"    {text}\n")
+                            phys += length
+                        else:
+                            # DATA領域: 最大16バイト単位で db 文にまとめて出力
+                            db_bytes = [self.mem.get_byte_phys(phys)]
+                            phys += 1
+                            while phys < bank_phys_end and not self.mem.has_attribute_phys(phys, "CODE"):
+                                if self.registry.get_phys_label(phys):
+                                    break
+                                if len(db_bytes) >= 16:
+                                    break
+                                db_bytes.append(self.mem.get_byte_phys(phys))
+                                phys += 1
+
+                            tokens = [format_asm_hex(b, 2) for b in db_bytes]
+                            out.write(f"    db  {', '.join(tokens)}\n")
+
+                    out.write("\n")
+            else:
+                # -------------------------------------------------------------
+                # 通常ROM / COM / BLOAD 時の逆アセンブル出力 (フラット出力)
+                # -------------------------------------------------------------
+                # 通常カートリッジROMの場合、スロット切り替え後の実行状態
+                # (Page 1 と Page 2 の双方が DEV_ROM として接続された状態) に仮想スロットを同期
+                if self.file_format == "ROM":
+                    cart_active_slot_state = (
+                        (SLOT_MAIN_ROM, SLOT_CART, SLOT_CART, SLOT_MAIN_RAM),
+                        (DEV_BIOS, DEV_ROM, DEV_ROM, DEV_RAM)
+                    )
+                    self.mem.set_active_slot_state(cart_active_slot_state)
+
+                out.write(f"    ORG {format_asm_hex(self.base_addr)}\n\n")
+
+                pc = self.base_addr
+                while pc < self.mem.end_addr:
+                    # MSX ROM 'AB' ヘッダ構造の整形出力 (INIT, STATEMENT, DEVICE, TEXT)
+                    if self.header_addr is not None and pc == self.header_addr:
+                        # 'A' = 41H, 'B' = 42H のシグネチャ照合
+                        if self.mem.get_byte(pc) == 0x41 and self.mem.get_byte(pc + 1) == 0x42:
+                            out.write("\nROM_HEADER:\n")
+                            out.write('    db  "AB"\n')
+                            init_p = self.mem.get_word(pc + 2)  # 初期化ルーチンアドレス
+                            stmt_p = self.mem.get_word(pc + 4)  # 拡張ステートメントハンドラアドレス
+                            dev_p  = self.mem.get_word(pc + 6)  # 拡張デバイスハンドラアドレス
+                            text_p = self.mem.get_word(pc + 8)  # BASICプログラムテキストアドレス
+
+                            def get_l(a):
+                                return self.registry.get_label(a) if a else "0000H"
+
+                            out.write(f"    dw  {get_l(init_p)} ; INIT\n")
+                            out.write(f"    dw  {get_l(stmt_p)} ; STATEMENT\n")
+                            out.write(f"    dw  {get_l(dev_p)}  ; DEVICE\n")
+                            out.write(f"    dw  {get_l(text_p)} ; TEXT\n")
+                            reserved = [format_asm_hex(self.mem.get_byte(pc + 10 + i), 2) for i in range(6)]
+                            out.write(f"    db  {', '.join(reserved)} ; Reserved\n\n")
+                            pc += 16
+                            continue
+
+                    # 行頭ラベルの出力
+                    if pc in self.registry.labels:
+                        label_name = self.registry.labels[pc]
+                        comment = " ; [Uncalled code]" if pc in self.registry.uncalled_entries else ""
+                        out.write(f"\n{label_name}:{comment}\n")
+
+                    # 命令 (CODE) と静的データ (DATA / MERGE) の切り替え出力
+                    phys = pc - self.base_addr
+                    if self.mem.has_attribute(pc, "CODE"):
+                        length, _, text, _, _, _, _ = self.decoder.decode(pc, self.registry.get_label)
+                        out.write(f"    {text}\n")
+                        pc += length
+                    else:
+                        # DATA領域: スロット状態に左右されずROM物理データから直接バイトを取得して出力
+                        db_bytes = [self.mem.get_byte_phys(phys)]
                         pc += 1
+                        phys += 1
+                        while pc < self.mem.end_addr and not self.mem.has_attribute(pc, "CODE"):
+                            if self.header_addr is not None and pc == self.header_addr:
+                                break
+                            if pc in self.registry.labels:
+                                break
+                            if len(db_bytes) >= 16:
+                                break
+                            db_bytes.append(self.mem.get_byte_phys(phys))
+                            pc += 1
+                            phys += 1
 
-                    tokens = [format_asm_hex(b, 2) for b in db_bytes]
-                    out.write(f"    db  {', '.join(tokens)}\n")
+                        tokens = [format_asm_hex(b, 2) for b in db_bytes]
+                        out.write(f"    db  {', '.join(tokens)}\n")
 
 
 # =====================================================================
@@ -1645,7 +3094,7 @@ class MsxDisassembler:
     """バイナリの形式判定、解析コンポーネントの連携、最終レポート出力を統括するメインクラス。"""
 
     def __init__(self, input_file, output_file, base_addr=0x4000, header_addr=None,
-                 format_override=None, extra_entries=None, extra_tables=None,
+                 format_override=None, mapper_name=None, extra_entries=None, extra_tables=None,
                  enable_gap_scan=False, merge_limit=2):
         """ディスアセンブラの実行パラメータを設定する。
 
@@ -1655,6 +3104,7 @@ class MsxDisassembler:
             base_addr (int): 配置開始アドレス
             header_addr (int or None): ROMヘッダアドレス
             format_override (str or None): "COM", "BLOAD" などの強制指定
+            mapper_name (str or None): マッパー名
             extra_entries (list[int]): 手動指定エントリポイント
             extra_tables (list[tuple]): 手動指定ジャンプテーブル [(base, count), ...]
             enable_gap_scan (bool): 未参照コードブロック回収を行うか
@@ -1668,6 +3118,8 @@ class MsxDisassembler:
         self.format_override = format_override
         self.extra_entries = extra_entries or []
         self.extra_tables = extra_tables or []
+        self.mapper_name = mapper_name
+        self.mapper = None  # 初期状態ではマッパーなし (通常ROM/COM/BLOAD時はNoneのまま)
         self.enable_gap_scan = enable_gap_scan
         self.merge_limit = merge_limit
 
@@ -1743,25 +3195,37 @@ class MsxDisassembler:
         self.logger.log(f"[*] フォーマット    : {self.file_format}")
         self.logger.log(f"[*] アドレス範囲    : {range_str}")
         self.logger.log(f"[*] 出力ファイル    : {self.output_file}")
+        self.logger.log(f"[*] マッパー名      : {self.mapper_name}")
+
+        # メガロムマッパーの生成判定
+        if self.mapper_name:
+            self.mapper = create_mega_mapper(self.mapper_name, file_size)
+            if self.mapper:
+                self.file_format = f"MEGAROM ({self.mapper.NAME})"
+                self.logger.log(f"[*] メガロムマッパー: {self.mapper.NAME} ({self.mapper.num_banks} バンク)")
 
         # メモリイメージとシンボルレジストリの生成
-        mem = BinaryImage(data, self.base_addr, self.logger)
+        mem = BinaryImage(data, self.base_addr, self.logger, mapper=self.mapper)
         registry = AddressRegistry(mem, self.logger)
         analyser = Z80FlowAnalyser(mem, registry, self.logger, max_merge_limit=self.merge_limit)
-        # COMフォーマット時のフラグをデコーダへ伝搬
+        # COMフォーマット時のフラグをデコーダへ設定
         analyser.decoder.is_com_format = (self.file_format == "COM")
 
         header_entries = []
         is_rom_header = False
 
         # MSX カートリッジ ROM の "AB" ヘッダ自動検出
-        if self.file_format == "ROM":
+        # 通常ROMおよびメガロム形式の双方を対象に、初期エントリポイント (INIT) を特定する
+        if self.file_format == "ROM" or self.mapper is not None:
             actual_header_addr = self.header_addr if self.header_addr is not None else self.base_addr
             hdr_offset = actual_header_addr - self.base_addr
             self.logger.log(f"[*] ROMヘッダ検査   : {format_asm_hex(actual_header_addr)} (オフセット: {format_asm_hex(hdr_offset)})")
             if 0 <= hdr_offset <= file_size - 16 and data[hdr_offset:hdr_offset+2] == b"AB":
                 is_rom_header = True
                 self.header_addr = actual_header_addr
+                # 検出されたヘッダ位置に基づいてメモリ空間のスロット構成を即座に再同期
+                mem.configure_slot_by_header(actual_header_addr)
+
                 init_p = data[hdr_offset + 2] | (data[hdr_offset + 3] << 8)
                 stmt_p = data[hdr_offset + 4] | (data[hdr_offset + 5] << 8)
                 dev_p  = data[hdr_offset + 6] | (data[hdr_offset + 7] << 8)
@@ -1783,14 +3247,33 @@ class MsxDisassembler:
 
         # 初期エントリポイントの決定
         initial_entries = []
+        initial_bstate = mem.mapper.get_initial_bank_state() if mem.is_megarom else None
+
         if is_rom_header:
             for addr, lbl in header_entries:
-                registry.labels[addr] = lbl
-                initial_entries.append(addr)
+                if mem.is_megarom:
+                    # メガロム時: 初期バンク状態における物理ROMオフセットを特定して物理ラベルに登録
+                    phys = mem.to_phys(addr, bank_state=initial_bstate)
+                    if phys is not None and mem.is_valid_phys(phys):
+                        registry.phys_labels[phys] = lbl
+                    # グローバル参照用としても登録
+                    registry.labels[addr] = lbl
+                    initial_entries.append((addr, initial_bstate))
+                else:
+                    # 通常ROM時: 論理アドレスでラベル登録
+                    registry.labels[addr] = lbl
+                    initial_entries.append(addr)
         else:
             entry = self.primary_entry if self.primary_entry else self.base_addr
-            initial_entries.append(entry)
-            registry.labels[entry] = "START"
+            if mem.is_megarom:
+                phys = mem.to_phys(entry, bank_state=initial_bstate)
+                if phys is not None and mem.is_valid_phys(phys):
+                    registry.phys_labels[phys] = "START"
+                registry.labels[entry] = "START"
+                initial_entries.append((entry, initial_bstate))
+            else:
+                registry.labels[entry] = "START"
+                initial_entries.append(entry)
 
         # コマンドラインから追加指定されたエントリポイントの登録
         for extra in self.extra_entries:
@@ -1839,8 +3322,8 @@ class MsxDisassembler:
         # WORKに隣接する未参照DATAのマージ処理
         analyser.merge_unreferenced_work_data()
 
-        # 解析結果統計レポートの出力
-        self._print_report(mem)
+        # 解析結果統計レポートの出力 (メモリイメージとシンボルレジストリの双方を渡して正確に集計)
+        self._print_report(mem, registry)
 
         # アセンブリソースファイルの生成
         generator = DisassemblyOutputGenerator(
@@ -1851,25 +3334,97 @@ class MsxDisassembler:
         generator.generate()
         self.logger.log(f"[+] 完了しました: {self.output_file}")
 
-    def _print_report(self, mem: BinaryImage):
-        """解析後の各属性 (CODE / DATA / WORK / MERGE) のバイト数総計を出力する。"""
-        code_bytes = sum(1 for a in range(mem.base_addr, mem.end_addr) if mem.has_attribute(a, "CODE"))
-        work_bytes = sum(1 for a in range(mem.base_addr, mem.end_addr) if mem.has_attribute(a, "WORK"))
-        merge_bytes = sum(1 for a in range(mem.base_addr, mem.end_addr) if mem.has_attribute(a, "MERGE"))
+    def _print_report(self, mem: BinaryImage, registry: AddressRegistry):
+        """解析後のメモリ・リソース使用状況をROM領域とRAM領域に厳密に分離して集計・出力する。
+
+        【集計仕様】
+        1. ROMセクション (物理カートリッジROM実体):
+           - 命令コード (CODE): 実行パスにより確定した命令バイト数
+           - 静的データ (DATA): テーブル、グラフィック、テキスト等のデータバイト数
+           - マージ領域 (MERGE): パディング等の無参照データ統合バイト数
+           - 未参照 / 空き領域: 00H または FFH が連続する未使用パディング領域
+        2. RAMセクション (MSX メインRAM空間):
+           - ユーザーRAMワーク (C000H～F37FH、またはPage 2のRAM領域):
+             プログラムが変数・フラグ・バッファとして動的に書き込み参照した実サイズとアドレス範囲
+           - システムワークエリア (F380H～FFFFH):
+             アクセスが確認された MSX システム変数 / フックのシンボル点数
+           - RAM展開コード (RAM_CODE):
+             LDIR 等で ROM から RAM へ動的転送されて実行されるルーチンのサイズ総計
+        """
+        # -------------------------------------------------------------
+        # 1. ROM領域 (物理ROM) の集計
+        # -------------------------------------------------------------
+        total_rom_size = len(mem.raw_bytes)
+        code_bytes = sum(1 for attrs in mem.rom_attributes if "CODE" in attrs)
+        merge_bytes = sum(1 for attrs in mem.rom_attributes if "MERGE" in attrs)
         data_bytes = sum(
-            1 for a in range(mem.base_addr, mem.end_addr)
-            if mem.has_attribute(a, "DATA") and not mem.has_attribute(a, "CODE")
-            and not mem.has_attribute(a, "WORK") and not mem.has_attribute(a, "MERGE")
+            1 for attrs in mem.rom_attributes
+            if "DATA" in attrs and "CODE" not in attrs and "MERGE" not in attrs
         )
 
+        # -------------------------------------------------------------
+        # 2. RAM領域 (64KB空間) の集計
+        # -------------------------------------------------------------
+        # RAM属性配列から WORK, BUFFER, RAM_CODE を直接集計
+        ram_work_addrs = set()
+        ram_code_addrs = set()
+        for a in range(0x10000):
+            attrs = mem.ram_attributes[a]
+            if "WORK" in attrs or "BUFFER" in attrs:
+                ram_work_addrs.add(a)
+            if "RAM_CODE" in attrs:
+                ram_code_addrs.add(a)
+
+        # レジストリに登録されたワーク変数アドレスも合算
+        for addr, name in registry.labels.items():
+            if name.startswith("WORK_") or (addr >= 0xC000 and not mem.is_rom_address(addr)):
+                sz = registry.var_sizes.get(addr, 1)
+                for i in range(max(1, sz)):
+                    ram_work_addrs.add((addr + i) & 0xFFFF)
+
+        # ユーザーRAM領域 (C000H～F37FH、およびPage 2のRAM領域) の抽出
+        user_ram_addrs = sorted([a for a in ram_work_addrs if (0xC000 <= a < 0xF380) or (0x8000 <= a < 0xC000 and not mem.is_rom_address(a))])
+        system_work_addrs = sorted([a for a in ram_work_addrs if a >= 0xF380])
+
+        user_ram_bytes = len(user_ram_addrs)
+        user_ram_range_str = "None"
+        if user_ram_addrs:
+            min_u = min(user_ram_addrs)
+            max_u = max(user_ram_addrs)
+            span_size = (max_u - min_u + 1)
+            user_ram_range_str = f"{format_asm_hex(min_u)} - {format_asm_hex(max_u)} (スパン: {span_size} bytes)"
+
+        ram_code_bytes = len(ram_code_addrs)
+        ram_code_range_str = "None"
+        if ram_code_addrs:
+            min_c = min(ram_code_addrs)
+            max_c = max(ram_code_addrs)
+            ram_code_range_str = f"{format_asm_hex(min_c)} - {format_asm_hex(max_c)}"
+
+        # -------------------------------------------------------------
+        # 3. 整形レポート出力
+        # -------------------------------------------------------------
         self.logger.log("=" * 70)
-        self.logger.log(" 解析レポート")
+        self.logger.log(" 解析統計レポート")
         self.logger.log("=" * 70)
-        self.logger.log(f"    - 命令コード (CODE) サイズ総計 : {code_bytes:6} bytes ({format_asm_hex(code_bytes)})")
-        self.logger.log(f"    - 静的データ (DATA) サイズ総計 : {data_bytes:6} bytes ({format_asm_hex(data_bytes)})")
-        self.logger.log(f"    - ワーク領域 (WORK) サイズ総計 : {work_bytes:6} bytes ({format_asm_hex(work_bytes)})")
-        if self.merge_limit > 0:
+        self.logger.log(f"[*] 対象バイナリ総容量            : {total_rom_size:6} bytes ({format_asm_hex(total_rom_size)})")
+
+        self.logger.log("\n[ ROM 物理セクション使用状況 ]")
+        code_pct = (code_bytes / total_rom_size * 100.0) if total_rom_size > 0 else 0.0
+        data_pct = (data_bytes / total_rom_size * 100.0) if total_rom_size > 0 else 0.0
+        self.logger.log(f"    - 命令コード (CODE) サイズ総計 : {code_bytes:6} bytes ({format_asm_hex(code_bytes)}) [{code_pct:5.1f}%]")
+        self.logger.log(f"    - 静的データ (DATA) サイズ総計 : {data_bytes:6} bytes ({format_asm_hex(data_bytes)}) [{data_pct:5.1f}%]")
+        if self.merge_limit > 0 and merge_bytes > 0:
             self.logger.log(f"    - DATA統合 (MERGE) サイズ総計  : {merge_bytes:6} bytes ({format_asm_hex(merge_bytes)})")
+
+        self.logger.log("\n[ RAM ワーク・実行セクション使用状況 ]")
+        self.logger.log(f"    - ユーザーRAMワーク実使用量   : {user_ram_bytes:6} bytes ({format_asm_hex(user_ram_bytes)})")
+        self.logger.log(f"      配置範囲                     : {user_ram_range_str}")
+        self.logger.log(f"    - システムワーク参照シンボル数 : {len(system_work_addrs):6} 点 (F380H～FFFFH)")
+        if ram_code_bytes > 0:
+            self.logger.log(f"    - RAM展開コード (RAM_CODE)     : {ram_code_bytes:6} bytes ({format_asm_hex(ram_code_bytes)})")
+            self.logger.log(f"      配置範囲                     : {ram_code_range_str}")
+
         self.logger.log("=" * 70)
 
 
@@ -1910,6 +3465,7 @@ def parse_arguments():
     parser.add_argument("--gap-scan", action="store_true", help="CODEブロック間の未参照領域を追加走査する")
     parser.add_argument("--merge-limit", type=int, default=2, help="WORK末尾の無参照DATAマージ上限バイト数 (デフォルト: 2)")
     parser.add_argument("-c", "--com", action="store_true", help="COM形式指定 (0100H配置)")
+    parser.add_argument("-m", "--mapper", default=None, help="メガロムマッパー形式 (KONAMI, ASCII8, ASCII16, KONAMI_SCC)")
     parser.add_argument("-b", "--bload", action="store_true", help="BLOAD形式指定")
     parser.add_argument("--help", action="help", help="ヘルプを表示")
 
@@ -1944,7 +3500,7 @@ def parse_arguments():
         format_override = "BLOAD"
 
     return (input_path, output_path, base_addr, header_addr,
-            format_override, extra_entries, extra_tables, args.gap_scan, args.merge_limit)
+            format_override, args.mapper, extra_entries, extra_tables, args.gap_scan, args.merge_limit)
 
 
 # =====================================================================
@@ -1952,13 +3508,14 @@ def parse_arguments():
 # =====================================================================
 if __name__ == "__main__":
     (in_f, out_f, base_a, hdr_a,
-     fmt_o, extra_e, extra_t, gap_scan_opt, merge_lim) = parse_arguments()
+     fmt_o, map_n, extra_e, extra_t, gap_scan_opt, merge_lim) = parse_arguments()
 
     disasm = MsxDisassembler(
         in_f, out_f,
         base_addr=base_a,
         header_addr=hdr_a,
         format_override=fmt_o,
+        mapper_name=map_n,
         extra_entries=extra_e,
         extra_tables=extra_t,
         enable_gap_scan=gap_scan_opt,
