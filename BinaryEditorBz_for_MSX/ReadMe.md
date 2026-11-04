@@ -5,7 +5,7 @@ html:
 
 #  Binary Editor Bz - MSX Custom
 
-Binary Editor Bz - MSX Users Custom Version 1.9.9.8d
+Binary Editor Bz - MSX Users Custom Version 1.9.9.8e
 
 構造体表示機能や分割画面と比較、メモリのビットマップ表示機能など
 便利な機能を持つバイナリエディタBzのMSX向けビットマップビュー拡張改造版です。
@@ -25,8 +25,8 @@ Windows版のみの提供で、Windows XPは非対応となっています。
 
 ## ダウンロード
 
-  - インストーラ―版 [BzEditor-1.9.9.8d-for-msx.exe](https://github.com/uniskie/MSX_MISC_TOOLS/blob/main/BinaryEditorBz_for_MSX/BzEditor-1.9.9.8d-for-msx.exe)
-  - ポータブル版 [Bz1998dPortable-for-MSX.zip](https://github.com/uniskie/MSX_MISC_TOOLS/blob/main/BinaryEditorBz_for_MSX/Bz1998dPortable-for-MSX.zip)
+  - インストーラ―版 [BzEditor-1.9.9.8e-for-msx.exe](https://github.com/uniskie/MSX_MISC_TOOLS/blob/main/BinaryEditorBz_for_MSX/BzEditor-1.9.9.8e-for-msx.exe)
+  - ポータブル版 [Bz1998ePortable-for-MSX.zip](https://github.com/uniskie/MSX_MISC_TOOLS/blob/main/BinaryEditorBz_for_MSX/Bz1998ePortable-for-MSX.zip)
   - 改変版ソースコードリポジトリ   
     https://gitlab.com/uniskie/binaryeditorbz-for-msx
 
@@ -266,6 +266,9 @@ Binary Editor BZ - 改造版 -
 当ソフトも継承元に準じて New BSD License で提供されます。
 
 ## 変更履歴
+
+- 2026/11/05 version 1.9.9.8e
+  - (バグ修正) MSXエンコード時にダンプコピーで文字が正常に変換されていないのを修正
 
 - 2026/10/02 version 1.9.9.8d
   - (表記統一) タイルパターンのメニュー名・UI表記を「タイル形式 / Tile Formats」に統一
