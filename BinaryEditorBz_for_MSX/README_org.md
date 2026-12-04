@@ -1,38 +1,38 @@
 [![Build status](https://ci.appveyor.com/api/projects/status/ran1b146csojgck3?svg=true)](https://ci.appveyor.com/project/tamachan/binaryeditorbz-qxxwa)
 
-## [ƒ_ƒEƒ“ƒ[ƒh‚ÖˆÚ“®¨](https://gitlab.com/devill.tamachan/binaryeditorbz/-/releases)
+## [ãƒ€ã‚¦ãƒ³ãƒ­ãƒ¼ãƒ‰ã¸ç§»å‹•â†’](https://gitlab.com/devill.tamachan/binaryeditorbz/-/releases)
 
-## [ƒwƒ‹ƒv‚ÖˆÚ“®¨](http://devil-tamachan.github.io/BZDoc/)
+## [ãƒ˜ãƒ«ãƒ—ã¸ç§»å‹•â†’](http://devil-tamachan.github.io/BZDoc/)
 
-[c.mos‚³‚ñ](http://www.vcraft.jp/)ìA[Binary Editor Bz](http://www.vcraft.jp/soft/bz.html)‚Ì‰ü‘¢”Å‚Å‚· 
-c.mos‚³‚ñ‚Ì‚²DˆÓ‚Åƒ\[ƒX‚ª’¸‚¯‚Ü‚µ‚½B‚»‚ê‚ğtamachan‚ª‰ü‘¢‚µ‚Ü‚µ‚½B 
+[c.mosã•ã‚“](http://www.vcraft.jp/)ä½œã€[Binary Editor Bz](http://www.vcraft.jp/soft/bz.html)ã®æ”¹é€ ç‰ˆã§ã™ 
+c.mosã•ã‚“ã®ã”å¥½æ„ã§ã‚½ãƒ¼ã‚¹ãŒé ‚ã‘ã¾ã—ãŸã€‚ãã‚Œã‚’tamachanãŒæ”¹é€ ã—ã¾ã—ãŸã€‚ 
 
 ![](https://gitlab.com/devill.tamachan/BZDoc/raw/master/site/image/bzscratch6.png)
 
-¡Œã‚ÌƒAƒbƒvƒf[ƒg—\’èF
+ä»Šå¾Œã®ã‚¢ãƒƒãƒ—ãƒ‡ãƒ¼ãƒˆäºˆå®šï¼š
 
- * 1.9.X (‹ß“ú) - ‹@”\’Ç‰ÁAƒoƒOC³AÅ“K‰»
- * 2.0 (–¢’è) - ˆÀ’è‚µ‚½‚çEEE
- * X.X (–¢’è) - RAWƒfƒBƒXƒNƒTƒ|[ƒg‚Æ‚©‹@”\’Ç‰Á‚Æ‚©
- * Fill‚Ì‚‘¬/Èƒƒ‚ƒŠ‰»
- * ƒLƒƒƒbƒVƒ…‚ğHDD‚Ö‘Ş”ğ‚³‚¹Aƒƒ‚ƒŠ‹óŠÔˆÈã‚Ì•ÒW‚ğ‰Â”\‚É‚·‚é‹@”\
- * ‚QˆÈã‚Ì•ªŠ„•\¦
- * ƒoƒOC³
- * BMP•\¦‚Ì‹­‰»
- * ‚ ‚Æƒ`ƒ}ƒ`ƒ}‚Æ‚µ‚½‹@”\
- * ‰pŒê”ÅƒŠƒ\[ƒX‚Ì•âC
+ * 1.9.X (è¿‘æ—¥) - æ©Ÿèƒ½è¿½åŠ ã€ãƒã‚°ä¿®æ­£ã€æœ€é©åŒ–
+ * 2.0 (æœªå®š) - å®‰å®šã—ãŸã‚‰ãƒ»ãƒ»ãƒ»
+ * X.X (æœªå®š) - RAWãƒ‡ã‚£ã‚¹ã‚¯ã‚µãƒãƒ¼ãƒˆã¨ã‹æ©Ÿèƒ½è¿½åŠ ã¨ã‹
+ * Fillã®é«˜é€Ÿ/çœãƒ¡ãƒ¢ãƒªåŒ–
+ * ã‚­ãƒ£ãƒƒã‚·ãƒ¥ã‚’HDDã¸é€€é¿ã•ã›ã€ãƒ¡ãƒ¢ãƒªç©ºé–“ä»¥ä¸Šã®ç·¨é›†ã‚’å¯èƒ½ã«ã™ã‚‹æ©Ÿèƒ½
+ * ï¼’ä»¥ä¸Šã®åˆ†å‰²è¡¨ç¤º
+ * ãƒã‚°ä¿®æ­£
+ * BMPè¡¨ç¤ºã®å¼·åŒ–
+ * ã‚ã¨ãƒãƒãƒãƒã¨ã—ãŸæ©Ÿèƒ½
+ * è‹±èªç‰ˆãƒªã‚½ãƒ¼ã‚¹ã®è£œä¿®
 
-—Dæ“x’áF
+å„ªå…ˆåº¦ä½ï¼š
 
- * HTML5‚Öƒ|[ƒg
+ * HTML5ã¸ãƒãƒ¼ãƒˆ
 
 
-ƒoƒOƒŒƒ|[ƒgA—v–]‚Í [Issues](https://gitlab.com/devill.tamachan/binaryeditorbz/issues) ‚Ö‚Ç‚¤‚¼ 
+ãƒã‚°ãƒ¬ãƒãƒ¼ãƒˆã€è¦æœ›ã¯ [Issues](https://gitlab.com/devill.tamachan/binaryeditorbz/issues) ã¸ã©ã†ã 
 
-« Bz1.9.8
+â†“ Bz1.9.8
 
 ![](https://gitlab.com/devill.tamachan/binaryeditorbz/raw/master/HP/bzscr20151222.png)
 
- MacOSX”Å‚ÌƒXƒNƒŠ[ƒ“ƒVƒ‡ƒbƒg20130606
+ MacOSXç‰ˆã®ã‚¹ã‚¯ãƒªãƒ¼ãƒ³ã‚·ãƒ§ãƒƒãƒˆ20130606
 
 ![](https://gitlab.com/devill.tamachan/binaryeditorbz/raw/master/HP/macalpha20130606.png)
