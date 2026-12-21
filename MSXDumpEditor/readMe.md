@@ -352,13 +352,28 @@ OSの差を吸収するため、現在はVL ゴシックとHakGenまたはUDEV G
 
 ## おまけ
 
-MSXCR_ROMDUMPER.py
+- [**MSXCR_ROMDUMPER.py**](./MSXCR_ROMDUMPER.py)
 
-MSXCR_ROMDUMPER for FW260531 のpythonポート
-Windows以外の方向け
+  MSXPlayer Cartridge Adapter を使用して、
+  ROMカートリッジをダンプするpythonプログラム
+  
+  MSXCR_ROMDUMPER for FW260531 のpythonポート  
+  （Windows以外の方向け）
 
-使い方は本家参照のこと   
-https://github.com/v9938/MSXPLAYer_GameAdapter
+  使い方は本家参照のこと   
+  <https://github.com/v9938/MSXPLAYer_GameAdapter>
+
+- [**MSXCA_SMFC_TOOL.py**](./MSXCA_SMFC_TOOL.py)
+
+  Simple MEGA Flash Cartridge Writer/Reader
+  for MSXPlayer Cartridge Adapter
+
+  [MSXPlayer Cartridge Adapter](https://github.com/v9938/MSXPLAYer_GameAdapter)で
+  [Simple MEGA Flash Cartridge](https://github.com/v9938/MSX_SimpleMegaFlash)
+  を読み書きするpythonプログラム
+  
+  Simple MEGA Flash Cartridge の説明はこちら  
+  <https://github.com/v9938/MSX_SimpleMegaFlash>
 
 ## 最後に
 
