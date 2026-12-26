@@ -38,10 +38,20 @@ body,
   padding-bottom: 0.18em !important;
   border-bottom: 1px dashed #888888 !important;
 }
+.markdown-body h5 {
+  padding-bottom: 0.12em !important;
+  border-bottom: 1px dotted #aaaaaa !important;
+}
+.markdown-body h6 {
+  padding-bottom: 0.08em !important;
+  border-bottom: 1px dotted #cccccc !important;
+}
 .markdown-body h1 { font-size: 1.9em !important; }
 .markdown-body h2 { font-size: 1.55em !important; }
 .markdown-body h3 { font-size: 1.35em !important; }
 .markdown-body h4 { font-size: 1.15em !important; }
+.markdown-body h5 { font-size: 1.05em !important; }
+.markdown-body h6 { font-size: 1.00em !important; }
 
 /* 2. インラインコードとコードブロック */
 .markdown-body code {
